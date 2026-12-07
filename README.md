@@ -69,9 +69,13 @@ Permissions are enforced in the interface and on the server.
 | Field Worker | worker2@conezone.test    |
 | Field Worker | worker3@conezone.test    |
 
-### Tests
+### Tests and Type Checks
 
     npm test
+
+    npm run typecheck
+
+Run both before you push. 'npm run typecheck' runs 'astro check', which finds type errors in '.ts.', '.astro' and '.svelte' files. The project uses strict Typescript, so 'any' is not allowed. 
 
 ## API Documentation
 
