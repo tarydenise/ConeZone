@@ -1,12 +1,26 @@
-<script>
-  import { validateJob } from '../lib/jobValidation.js';
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import {
+    validateJob,
+    type JobFormValues,
+    type JobValidationErrors,
+    type SaveResult,
+  } from '../lib/jobValidation.js';
   import { isOvernight } from '../lib/time.js';
 
-  let { initial, onSave, submitLabel = 'Save job', cancelHref = '/jobs' } = $props();
+  interface Props {
+    initial: JobFormValues;
+    onSave: (values: JobFormValues) => Promise<SaveResult>;
+    submitLabel?: string;
+    cancelHref?: string;
+  }
 
-  // A copy of the starting values that the inputs can change
-  let values = $state({ ...initial });
-  let errors = $state({});
+  let { initial, onSave, submitLabel = 'Save job', cancelHref = '/jobs' }: Props = $props();
+
+  // A copy of the starting values that the inputs can change.
+  // untrack: we only want the values the form started with, not later changes.
+  let values = $state<JobFormValues>(untrack(() => ({ ...initial })));
+  let errors = $state<JobValidationErrors>({});
   let formError = $state('');
   let submitting = $state(false);
 
@@ -14,7 +28,7 @@
     Boolean(values.start_time && values.end_time && isOvernight(values.start_time, values.end_time))
   );
 
-  async function handleSubmit(event) {
+  async function handleSubmit(event:SubmitEvent) {
     event.preventDefault();
     formError = '';
     errors = validateJob(values);
