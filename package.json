@@ -11,7 +11,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "test": "vitest run",
-    "typecheck": "astro check"
+    "typecheck": "astro check && svelte-check --tsconfig ./tsconfig.json"
   },
   "repository": {
     "type": "git",
@@ -34,6 +34,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "svelte-check": "^4.7.9",
     "vitest": "^5.1.0"
   }
 }
