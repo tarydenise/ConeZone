@@ -1,5 +1,9 @@
-<script>
-  let { message = 'Loading' } = $props();
+<script lang="ts">
+    interface Props {
+    message?: string;
+  }
+
+  let { message = 'Loading' }: Props = $props();
 </script>
 
 <div class="state" role="status" aria-live="polite">
