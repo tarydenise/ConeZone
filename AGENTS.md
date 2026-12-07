@@ -1,4 +1,3 @@
-
 # AGENTS.md
 
 Project: ConeZone, a job board for a traffic control company (Bakeoff 2: Astro static prototype).
@@ -7,9 +6,10 @@ Project: ConeZone, a job board for a traffic control company (Bakeoff 2: Astro s
 
 - Astro with **static output only**. Do not use server output, adapters, API routes, Astro Actions, or `@supabase/ssr`.
 - Interactive parts are **Svelte 5 islands** (through Astro's Svelte integration). Use runes (`$state`, `$derived`, `$props`). Never use `export let`.
-- JavaScript, not TypeScript.
 - Supabase (`@supabase/supabase-js`) runs in the browser for login and data.
 - Plain CSS. No UI libraries.
+
+- Strict TypeScript. No `any` (use `unknown` and narrow it). Svelte components use `lang="ts"` on their script tag. Use generics and utility types (`Pick`, `Omit`, `Partial`, `Record`) where they fit.
 
 ## Rules
 
