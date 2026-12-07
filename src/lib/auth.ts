@@ -1,14 +1,10 @@
 import type { User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { can, type Action } from './permissions';
-import type { Role } from './nav';
+import type { ProfileRow } from './db';
 
-export interface Profile {
-  id: string;
-  name: string;
-  role: Role; // ← string から Role に変更
-  is_active: boolean;
-}
+/** The profile fields the app loads for the logged-in user. */
+export type Profile = Pick<ProfileRow, 'id' | 'name' | 'role' | 'is_active'>;
 
 export interface AuthContext {
   user: User;
