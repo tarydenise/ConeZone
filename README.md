@@ -75,7 +75,14 @@ Permissions are enforced in the interface and on the server.
 
     npm run typecheck
 
-Run both before you push. 'npm run typecheck' runs 'astro check', which finds type errors in '.ts.', '.astro' and '.svelte' files. The project uses strict Typescript, so 'any' is not allowed. 
+Run both before you push. 'npm run typecheck' runs 'astro check', which finds type errors in '.ts.', '.astro' and '.svelte' files. The project uses strict Typescript, so 'any' is not allowed.
+
+### Database types
+
+`src/lib/database.types.ts` is generated from the Supabase database. Don't edit it by hand. After changing `supabase/schema.sql`, regenerate it:
+
+    npx supabase login
+    npx supabase gen types typescript --remote=YOUR_PROJECT_ID --schema public | Out-File -Encoding utf8 src/lib/database.types.ts
 
 ## API Documentation
 
