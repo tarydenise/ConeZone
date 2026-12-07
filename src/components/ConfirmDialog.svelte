@@ -4,7 +4,7 @@
     message: string;
     confirmLabel?: string;
     /** Runs the action. Returns an error message, or nothing if it worked. */
-    onconfirm: () => Promise<string | void>;
+    onconfirm: () => Promise<string | null | void>;
   }
 
   let { title, message, confirmLabel = 'Confirm', onconfirm }: Props = $props();
