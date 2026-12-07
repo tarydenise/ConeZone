@@ -1,9 +1,9 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
-  import { requireUser, logOut } from '../lib/auth.js';
+  import { requireUser, logOut, type Profile } from '../lib/auth.js';
   import { navFor, homeFor, ROLE_LABELS } from '../lib/nav.js';
 
-  let profile = $state(null);
+  let profile = $state<Profile | null>(null);
   let menuOpen = $state(false);
 
   const items = $derived(profile ? navFor(profile.role) : []);
@@ -15,7 +15,7 @@
     if (result) profile = result.profile;
   });
 
-  function isCurrent(href) {
+  function isCurrent(href: string): boolean {
     const path = location.pathname.replace(/\/$/, '') || '/';
     return path === href || path.startsWith(href + '/');
   }

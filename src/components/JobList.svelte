@@ -1,25 +1,32 @@
-<script>
+<script lang="ts">
     import { onMount } from "svelte";
     import { supabase } from "../lib/supabase";
     import { requireAction } from "../lib/auth";
     import { STATUS_LABELS } from "../lib/jobStatus";
+    import type { JobRecord } from "../lib/db";
     import { formatDate, formatTime, isOvernight } from "../lib/time";
     import Loading from "./Loading.svelte";
     import Empty from "./Empty.svelte";
     import ErrorMessage from "./ErrorMessage.svelte";
     import AccessDenied from "./AccessDenied.svelte";
 
-    let state = $state("loading"); // 'loading' | 'denied' | 'error' | 'empty' | 'loaded'
-    let jobs = $state([]);
+    // One row of the table: some job fields, plus how many people are assigned.
+    type JobListItem = Pick<
+        JobRecord,
+        "id" | "title" | "client_name" | "address" | "date" | "start_time" | "end_time" | "workers_needed" | "status"
+    > & { assignments: { count: number }[] };
+
+    let pageState = $state<"loading" | "denied" | "error" | "empty" | "loaded">("loading");
+    let jobs = $state<JobListItem[]>([]);
 
     async function loadJobs() {
-        state = "loading";
+        pageState = "loading";
 
         try {
             const access = await requireAction("job.view_any");
             if (!access) return; // requireAction is sending them to Login
             if (!access.allowed) {
-                state = "denied";
+                pageState = "denied";
                 return;
             }
 
@@ -29,15 +36,16 @@
                     "id, title, client_name, address, date, start_time, end_time, workers_needed, status, assignments(count)",
                 )
                 .order("date", { ascending: true })
-                .order("start_time", { ascending: true });
+                .order("start_time", { ascending: true })
+                .overrideTypes<JobListItem[], { merge: false }>();
 
             if (error) throw error;
 
             jobs = data;
-            state = jobs.length ? "loaded" : "empty";
+            pageState = jobs.length ? "loaded" : "empty";
         } catch (error) {
             console.error("Could not load jobs:", error);
-            state = 'error';
+            pageState = 'error';
         }
     }
 
@@ -46,11 +54,11 @@
     });
 </script>
 
-{#if state === "loading"}
+{#if pageState === "loading"}
     <Loading />
-{:else if state === "denied"}
+{:else if pageState === "denied"}
     <AccessDenied />
-{:else if state === "error"}
+{:else if pageState === "error"}
     <ErrorMessage message="Could not load jobs." onretry={loadJobs} />
 {:else}
     <div class="top">
@@ -58,7 +66,7 @@
         <a class="btn" href="/jobs/new">+ New Job</a>
     </div>
 
-    {#if state === "empty"}
+    {#if pageState === "empty"}
         <Empty message="No jobs yet">
             <a class="btn" href="/jobs/new">New Job</a>
         </Empty>
@@ -85,7 +93,7 @@
                             </td>
                             <td>
                                 <a
-                                    href={` /jobs/view?id=${encodeURIComponent(job.id)}`}
+                                    href={`/jobs/view?id=${encodeURIComponent(job.id)}`}
                                     >{job.title}</a
                                 >
                                 {#if job.client_name}<small
