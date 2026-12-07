@@ -1,12 +1,18 @@
-<script>
+<script lang="ts">
   import { ROLE_LABELS } from '../lib/nav.js';
+  import type { Person } from '../lib/db.js';
 
-  // onassign runs the assignment and returns an error message, or nothing if it worked.
-  let { eligible, onassign } = $props();
+  interface Props {
+    eligible: Person[];
+    /** Runs the assignment. Returns an error message, or null if it worked. */
+    onassign: (userIds: string[]) => Promise<string | null>;
+  }
 
-  let dialog = $state();
+  let { eligible, onassign }: Props = $props();
+
+  let dialog = $state<HTMLDialogElement>();
   let search = $state('');
-  let selected = $state([]); // ids of the ticked people
+  let selected = $state<string[]>([]); // ids of the ticked people
   let saving = $state(false);
   let error = $state('');
 
@@ -14,14 +20,14 @@
     search = '';
     selected = [];
     error = '';
-    dialog.showModal();
+    dialog?.showModal();
   }
 
-  function matches(person) {
+  function matches(person: Person): boolean {
     return person.name.toLowerCase().includes(search.trim().toLowerCase());
   }
 
-  async function save(event) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     if (selected.length === 0) {
       error = 'Pick at least one person.';
@@ -32,7 +38,7 @@
     try {
       const problem = await onassign([...selected]);
       if (problem) error = problem; // keep it open so they can read it
-      else dialog.close();
+      else dialog?.close();
     } finally {
       saving = false;
     }
@@ -63,7 +69,7 @@
     </div>
     <div class="actions">
       <button class="btn" disabled={saving || eligible.length === 0}>{saving ? 'Saving...' : 'Save'}</button>
-      <button class="btn secondary" type="button" onclick={() => dialog.close()}>Cancel</button>
+      <button class="btn secondary" type="button" onclick={() => dialog?.close()}>Cancel</button>
     </div>
   </form>
 </dialog>

@@ -10,3 +10,6 @@ export type Override<T, U extends Partial<Record<keyof T, unknown>>> = Omit<T, k
 export type ProfileRow = Override<Tables<'profiles'>, { role: Role }>;
 export type JobRecord = Override<Tables<'jobs'>, { status: JobStatus }>;
 export type AssignmentRow = Tables<'assignments'>;
+
+/** Someone who can be picked for a crew. */
+export type Person = Pick<ProfileRow, 'id' | 'name' | 'role'>;
