@@ -4,9 +4,10 @@ A job board and crew communication web app for a traffic control company. Dispat
 
 ## Team Members
 
-| Name                 | Role / Focus | GitHub      |
-| -------------------- | ------------ | ----------- |
-| Tary-Denise Tupouata | Lead         | @Tarydenise |
+| Name                 | Role / Focus | GitHub        |
+| -------------------- | ------------ | -----------   |
+| Tary-Denise Tupouata | Lead         | @Tarydenise   |
+| Landon Thomas Stucki | Contributor  | @landonstucki |
 
 ## Project Description
 
