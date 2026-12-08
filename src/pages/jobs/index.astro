@@ -1,0 +1,8 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import JobList from '../../components/JobList.svelte';
+---
+
+<AppLayout title="Jobs | ConeZone">
+  <JobList client:load />
+</AppLayout>
