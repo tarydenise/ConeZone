@@ -35,6 +35,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
+    "@types/node": "^24.19.4",
     "vitest": "^5.1.0"
   }
 }
