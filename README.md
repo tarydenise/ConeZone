@@ -4,9 +4,10 @@ A job board and crew communication web app for a traffic control company. Dispat
 
 ## Team Members
 
-| Name                 | Role / Focus | GitHub      |
-| -------------------- | ------------ | ----------- |
-| Tary-Denise Tupouata | Lead         | @Tarydenise |
+| Name                 | Role / Focus | GitHub        |
+| -------------------- | ------------ | -----------   |
+| Tary-Denise Tupouata | Lead         | @Tarydenise   |
+| Landon Thomas Stucki | Contributor  | @landonstucki |
 
 ## Project Description
 
@@ -71,7 +72,11 @@ Permissions are enforced in the interface and on the server.
 
 ### Tests and Type Checks
 
-    npm test
+    npm test             # unit tests (Vitest)
+    npm run typecheck    # strict TypeScript check
+    npm run test:e2e     # end-to-end tests (Playwright); first time: npx playwright install chromium
+
+All of these run automatically on every pull request.
 
     npm run typecheck
 
