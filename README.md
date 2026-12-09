@@ -72,7 +72,11 @@ Permissions are enforced in the interface and on the server.
 
 ### Tests
 
-    npm test
+    npm test             # unit tests (Vitest)
+    npm run typecheck    # strict TypeScript check
+    npm run test:e2e     # end-to-end tests (Playwright); first time: npx playwright install chromium
+
+All of these run automatically on every pull request.
 
 ## API Documentation
 
