@@ -5,7 +5,7 @@ A job board and crew communication web app for a traffic control company. Dispat
 ## Team Members
 
 | Name                 | Role / Focus | GitHub        |
-| -------------------- | ------------ | -----------   |
+| -------------------- | ------------ | ------------- |
 | Tary-Denise Tupouata | Lead         | @Tarydenise   |
 | Landon Thomas Stucki | Contributor  | @landonstucki |
 
@@ -35,9 +35,24 @@ Permissions are enforced in the interface and on the server.
 | View check-in log           | No           | Own jobs               | Yes        | Yes     |
 | Manage users and roles      | No           | No                     | No         | Yes     |
 
-**In this prototype:** only Dispatchers and Admins change a job's status (there is no job supervisor flag yet). Messaging, check-in, and announcements are not built.
+**In this prototype:** Supervisors can start and complete jobs they're assigned to, and only Dispatchers and Admins can cancel. Messaging, check-in, and announcements are not built yet.
 
 **How permissions are enforced:** the database is the security boundary. Every table has Row Level Security, so each user can only read the rows their role allows, and jobs a worker isn't assigned to simply don't come back. Changing a job's status or crew is only possible through database functions that check the user's role first. The interface also hides buttons each role can't use, but that's only for convenience.
+
+**When access is denied:**
+
+| Situation                                      | What happens                                                                         |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Not logged in, or account deactivated          | Sent to Login. The database treats a deactivated user as logged out.                 |
+| Your role can't do this                        | `PT403` "You do not have access to this action". Pages show Access denied.         |
+| A job you're not on, or one that doesn't exist | `PT404` "Not found". It's the same answer either way, so job ids can't be guessed. |
+
+**Adding a new action or page:**
+
+1. Add the action and its roles to `PERMISSIONS` in `src/lib/permissions.ts`, and add the same row to `EXPECTED` in `permissions.test.ts`.
+2. Add the page to `PAGE_ACCESS` in `src/lib/pageAccess.ts`. The tests fail until you do.
+3. In the page's component, call `requireAction('your.action')` and show `AccessDenied` when it isn't allowed.
+4. Enforce the same rule in the database, with an RLS policy or a check at the top of the database function. The interface check alone is not security.
 
 ## Setup and Installation
 
@@ -115,11 +130,11 @@ ConeZone has no server of its own. The browser talks to Supabase directly with `
 
 ### Database functions (`supabase.rpc`)
 
-| Function                                 | Purpose                                                           | Who               | Errors                     |
-| ---------------------------------------- | ----------------------------------------------------------------- | ----------------- | -------------------------- |
-| `set_job_status(p_job_id, p_status)`   | Change status to `in_progress`, `completed`, or `cancelled` | Dispatcher, Admin | PT403, PT404, PT409        |
-| `assign_workers(p_job_id, p_user_ids)` | Add workers to a job and update Open/Staffed                      | Dispatcher, Admin | PT400, PT403, PT404, PT409 |
-| `remove_assignment(p_assignment_id)`   | Remove a worker and update Open/Staffed                           | Dispatcher, Admin | PT403, PT404, PT409        |
+| Function                                 | Purpose                                                           | Who                                                     | Errors                     |
+| ---------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------- | -------------------------- |
+| `set_job_status(p_job_id, p_status)`   | Change status to `in_progress`, `completed`, or `cancelled` | Dispatcher, Admin; Supervisor on own jobs (not cancel). | PT403, PT404, PT409        |
+| `assign_workers(p_job_id, p_user_ids)` | Add workers to a job and update Open/Staffed                      | Dispatcher, Admin                                       | PT400, PT403, PT404, PT409 |
+| `remove_assignment(p_assignment_id)`   | Remove a worker and update Open/Staffed                           | Dispatcher, Admin                                       | PT403, PT404, PT409        |
 
 ### Error codes
 

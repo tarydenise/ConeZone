@@ -53,7 +53,17 @@
   // Hiding buttons is only for convenience. The database still enforces every rule.
   const office = $derived(can(role, 'job.view_any'));
   const canEdit = $derived(job !== null && can(role, 'job.edit') && !isFinal(job.status));
-  const statusOptions = $derived(job && office ? allowedStatusChanges(job.status) : []);
+  // Office roles get every allowed move. Supervisors (job.set_status_own) get the same moves
+  // except Cancel. They only ever see jobs they're on, because the database hides the rest.
+  const statusOptions = $derived(
+    !job
+      ? []
+      : office
+        ? allowedStatusChanges(job.status)
+        : can(role, 'job.set_status_own')
+          ? allowedStatusChanges(job.status).filter((s) => s !== 'cancelled')
+          : [],
+  );
   const canDelete = $derived(job !== null && can(role, 'job.delete'));
   const canManageCrew = $derived(job !== null && can(role, 'assignment.manage') && !isFinal(job.status));
   const backHref = $derived(office ? '/jobs' : '/my-jobs');
