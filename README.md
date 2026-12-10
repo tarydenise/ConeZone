@@ -5,7 +5,7 @@ A job board and crew communication web app for a traffic control company. Dispat
 ## Team Members
 
 | Name                 | Role / Focus | GitHub        |
-| -------------------- | ------------ | -----------   |
+| -------------------- | ------------ | ------------- |
 | Tary-Denise Tupouata | Lead         | @Tarydenise   |
 | Landon Thomas Stucki | Contributor  | @landonstucki |
 
@@ -17,7 +17,7 @@ This branch (`bakeoff-2`) is a prototype built with a **static rendering archite
 
 See the full specification in [docs/SPEC.md](docs/SPEC.md) (add a copy or link to the spec doc here).
 
-**Live demo:** [https://conezone-bakeoff2.netlify.app](https://conezone-bakeoff2.netlify.app)
+**Live demo:** [conezone-main.netlify.app](https://conezone-main.netlify.app/)
 
 ## User Roles and Permissions
 
