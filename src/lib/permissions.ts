@@ -12,6 +12,10 @@ export const PERMISSIONS = {
   'assignment.manage': ['admin', 'dispatcher'],
   'user.manage': ['admin'],
   'user.list': ['admin', 'dispatcher'],
+  'announcement.view': ['admin', 'dispatcher', 'supervisor', 'field_worker'],
+  'announcement.post': ['admin', 'dispatcher'],
+  'announcement.delete': ['admin', 'dispatcher'],
+  'message.delete_any': ['admin'],
 } as const satisfies Record<string, readonly Role[]>;
 
 // Derived union type of all valid permission actions ('job.view_any' | 'job.view_own' | ...)

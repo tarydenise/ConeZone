@@ -4,8 +4,11 @@ import type { Page, Route } from '@playwright/test';
 // database or real accounts. It answers the same URLs supabase-js calls:
 //   POST /auth/v1/token   (log in)
 //   POST /auth/v1/logout  (log out)
-//   GET  /rest/v1/<table> (profiles, jobs, assignments)
+//   GET  /rest/v1/<table> (profiles, jobs, assignments, messages)
+//   POST, PATCH, DELETE /rest/v1/messages
+//   POST /rest/v1/rpc/list_announcements and /rest/v1/rpc/list_job_messages
 // Routes match by path, so it works whatever PUBLIC_SUPABASE_URL the site was built with.
+// The messages rules copy the database's (supabase/schema.sql), which are tested on their own.
 
 export type Role = 'admin' | 'dispatcher' | 'supervisor' | 'field_worker';
 export type JobStatus = 'open' | 'staffed' | 'in_progress' | 'completed' | 'cancelled';
@@ -37,15 +40,39 @@ export interface MockAssignment {
   user_id: string;
 }
 
+/** A job message (job_id set) or an announcement (job_id null). */
+export interface MockMessage {
+  id: number;
+  job_id: number | null;
+  author_id: string;
+  body: string;
+  created_at: string;
+  edited_at?: string | null;
+}
+
 export interface MockData {
   users: MockUser[];
   jobs?: MockJob[];
   assignments?: MockAssignment[];
+  messages?: MockMessage[];
 }
 
 interface Credentials {
   email?: string;
   password?: string;
+}
+
+interface PageArgs {
+  p_job_id?: number;
+  p_before_created_at?: string;
+  p_before_id?: number;
+  p_limit?: number;
+}
+
+interface MessageInput {
+  job_id?: number | null;
+  body?: string;
+  is_announcement?: boolean;
 }
 
 /** A date n days from today as "YYYY-MM-DD" in local time. */
@@ -54,6 +81,11 @@ export function daysFromNow(n: number): string {
   d.setDate(d.getDate() + n);
   const pad = (v: number): string => String(v).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** A moment n minutes ago, as the database would send it. */
+export function minutesAgo(n: number): string {
+  return new Date(Date.now() - n * 60_000).toISOString();
 }
 
 function base64url(value: object): string {
@@ -94,22 +126,73 @@ function sessionFor(user: MockUser): Record<string, unknown> {
   };
 }
 
+/** Who is asking: read from the access token's payload (the "sub" claim). */
+function userIdFrom(route: Route): string | null {
+  const auth = route.request().headers()['authorization'] ?? '';
+  const payload = auth.replace(/^Bearer\s+/i, '').split('.')[1];
+  if (!payload) return null;
+  try {
+    const claims: { sub?: unknown } = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return typeof claims.sub === 'string' ? claims.sub : null;
+  } catch {
+    return null; // the publishable key, before logging in
+  }
+}
+
 /** Read a PostgREST filter like ?id=eq.123 */
 function equalsFilter(url: URL, column: string): string | null {
   const value = url.searchParams.get(column);
   return value?.startsWith('eq.') ? value.slice(3) : null;
 }
 
+/** Newest first, as the list functions return them. */
+function newestFirst(a: MockMessage, b: MockMessage): number {
+  return Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id;
+}
+
+/** Keep the page before the cursor, newest first, at most p_limit long. */
+function pageOf(rows: MockMessage[], args: PageArgs): MockMessage[] {
+  const before = args.p_before_created_at ? Date.parse(args.p_before_created_at) : null;
+  return rows
+    .filter((m) => {
+      if (before === null) return true;
+      const at = Date.parse(m.created_at);
+      return at < before || (at === before && m.id < (args.p_before_id ?? Number.MAX_SAFE_INTEGER));
+    })
+    .sort(newestFirst)
+    .slice(0, Math.min(Math.max(args.p_limit ?? 50, 1), 100));
+}
+
 export async function mockSupabase(page: Page, data: MockData): Promise<void> {
-  const jobs = data.jobs ?? [];
-  const assignments = data.assignments ?? [];
+  // Copies, so one test's changes never reach another test
+  const users = data.users;
+  const jobs = structuredClone(data.jobs ?? []);
+  const assignments = structuredClone(data.assignments ?? []);
+  const messages = structuredClone(data.messages ?? []);
+  let nextMessageId = Math.max(0, ...messages.map((m) => m.id)) + 1;
+  let lastCreated = 0;
+
+  const activeUser = (id: string | null): MockUser | undefined =>
+    users.find((u) => u.id === id && u.is_active);
+  const isOffice = (user: MockUser | undefined): boolean =>
+    user?.role === 'admin' || user?.role === 'dispatcher';
+  const isMember = (user: MockUser | undefined, jobId: number | null): boolean =>
+    user !== undefined && assignments.some((a) => a.job_id === jobId && a.user_id === user.id);
+  const canSeeJob = (user: MockUser | undefined, jobId: number | null): boolean =>
+    isOffice(user) || isMember(user, jobId);
+
+  /** A database-made time that always moves forward, even within one millisecond. */
+  function now(): string {
+    lastCreated = Math.max(Date.now(), lastCreated + 1);
+    return new Date(lastCreated).toISOString();
+  }
 
   await page.route('**/auth/v1/**', async (route: Route) => {
     const path = new URL(route.request().url()).pathname;
 
     if (path.endsWith('/token')) {
       const body: Credentials = route.request().postDataJSON() ?? {};
-      const user = data.users.find((u) => u.email === body.email && u.password === body.password);
+      const user = users.find((u) => u.email === body.email && u.password === body.password);
       if (!user) {
         await route.fulfill({
           status: 400,
@@ -130,26 +213,135 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
   });
 
   await page.route('**/rest/v1/**', async (route: Route) => {
-    const url = new URL(route.request().url());
-    const table = url.pathname.split('/').pop();
-    const wantsOne = (route.request().headers()['accept'] ?? '').includes('vnd.pgrst.object');
+    const request = route.request();
+    const url = new URL(request.url());
+    const parts = url.pathname.split('/');
+    const table = parts.pop();
+    const isRpc = parts.pop() === 'rpc';
+    const method = request.method();
+    const wantsOne = (request.headers()['accept'] ?? '').includes('vnd.pgrst.object');
+    const me = activeUser(userIdFrom(route));
 
+    const refuse = (status: number, code: string, message: string) =>
+      route.fulfill({ status, json: { code, message, details: null, hint: null } });
+
+    // ---------- Database functions ----------
+    if (isRpc) {
+      const args: PageArgs = request.postDataJSON() ?? {};
+      if (table === 'list_announcements') {
+        if (!me) return refuse(403, 'PT403', 'Log in to see announcements');
+        const rows = pageOf(messages.filter((m) => m.job_id === null), args).map((m) => {
+          const author = users.find((u) => u.id === m.author_id);
+          return {
+            id: m.id, body: m.body, created_at: m.created_at, author_id: m.author_id,
+            author_name: author?.name ?? 'Unknown', author_role: author?.role ?? 'field_worker'
+          };
+        });
+        return route.fulfill({ json: rows });
+      }
+      if (table === 'list_job_messages') {
+        const jobId = args.p_job_id ?? null;
+        if (!canSeeJob(me, jobId)) return refuse(404, 'PT404', 'Not found');
+        const rows = pageOf(messages.filter((m) => m.job_id === jobId), args).map((m) => {
+          const author = users.find((u) => u.id === m.author_id);
+          return {
+            id: m.id, body: m.body, created_at: m.created_at, edited_at: m.edited_at ?? null,
+            author_id: m.author_id, author_name: author?.name ?? 'Unknown',
+            author_role: author?.role ?? 'field_worker', author_is_active: author?.is_active ?? false
+          };
+        });
+        return route.fulfill({ json: rows });
+      }
+      return refuse(404, 'PGRST202', `Function not mocked: ${table}`);
+    }
+
+    // ---------- Changing messages (the same rules as the database's policies) ----------
+    if (table === 'messages' && method !== 'GET') {
+      const id = Number(equalsFilter(url, 'id'));
+      const pick = (m: MockMessage) => ({ ...m, edited_at: m.edited_at ?? null, is_announcement: m.job_id === null });
+
+      if (method === 'POST') {
+        const raw: MessageInput | MessageInput[] = request.postDataJSON() ?? {};
+        const input = Array.isArray(raw) ? (raw[0] ?? {}) : raw;
+        const announcement = input.is_announcement === true;
+        const jobId = input.job_id ?? null;
+        const body = input.body ?? '';
+        const allowed = announcement
+          ? jobId === null && isOffice(me)
+          : jobId !== null && canSeeJob(me, jobId);
+        if (!me || !allowed) return refuse(403, '42501', 'new row violates row-level security policy');
+        if (body.trim() === '' || body.length > 2000) {
+          return refuse(400, '23514', 'new row violates check constraint "messages_body_check"');
+        }
+        const message: MockMessage = { id: nextMessageId++, job_id: jobId, author_id: me.id, body, created_at: now() };
+        messages.push(message);
+        return route.fulfill({ status: 201, json: wantsOne ? pick(message) : [pick(message)] });
+      }
+
+      const index = messages.findIndex((m) => m.id === id);
+      const target = messages[index];
+
+      if (method === 'PATCH') {
+        const input: MessageInput = request.postDataJSON() ?? {};
+        const body = input.body ?? '';
+        const allowed = target !== undefined && target.job_id !== null && me?.id === target.author_id
+          && canSeeJob(me, target.job_id);
+        if (!allowed) return route.fulfill({ json: [] }); // RLS: no row matched
+        if (body.trim() === '' || body.length > 2000) {
+          return refuse(400, '23514', 'new row violates check constraint "messages_body_check"');
+        }
+        target.body = body;
+        target.edited_at = now();
+        return route.fulfill({ json: [pick(target)] });
+      }
+
+      if (method === 'DELETE') {
+        const allowed = target !== undefined && (target.job_id === null
+          ? isOffice(me)
+          : me?.role === 'admin' || (me?.id === target.author_id && canSeeJob(me, target.job_id)));
+        if (!allowed) return route.fulfill({ json: [] }); // RLS: no row matched
+        messages.splice(index, 1);
+        return route.fulfill({ json: [{ id: target.id }] });
+      }
+
+      return refuse(405, 'PGRST000', `Method not mocked: ${method}`);
+    }
+
+    // ---------- Reading tables ----------
     let rows: object[];
     if (table === 'profiles') {
       const id = equalsFilter(url, 'id');
-      rows = data.users
+      rows = users
         .filter((u) => id === null || u.id === id)
         .map(({ id: userId, name, role, is_active }) => ({ id: userId, name, role, is_active }));
     } else if (table === 'jobs') {
-      rows = jobs.map((job) => ({
-        ...job,
-        assignments: [{ count: assignments.filter((a) => a.job_id === job.id).length }]
-      }));
+      const id = equalsFilter(url, 'id');
+      rows = jobs
+        .filter((job) => (id === null || job.id === Number(id)) && canSeeJob(me, job.id))
+        .map((job) => ({
+          ...job,
+          assignments: [{ count: assignments.filter((a) => a.job_id === job.id).length }]
+        }));
     } else if (table === 'assignments') {
       const userId = equalsFilter(url, 'user_id');
-      rows = assignments
-        .filter((a) => userId === null || a.user_id === userId)
-        .map((a) => ({ jobs: jobs.find((job) => job.id === a.job_id) ?? null }));
+      const jobId = equalsFilter(url, 'job_id');
+      if (jobId !== null) {
+        // A job's crew, with each person's profile
+        rows = assignments
+          .filter((a) => a.job_id === Number(jobId) && canSeeJob(me, a.job_id))
+          .map((a) => {
+            const person = users.find((u) => u.id === a.user_id);
+            return {
+              id: assignments.indexOf(a) + 1,
+              user_id: a.user_id,
+              profiles: person ? { name: person.name, role: person.role, is_active: person.is_active } : null
+            };
+          });
+      } else {
+        rows = assignments
+          .filter((a) => userId === null || a.user_id === userId)
+          .map((a) => ({ jobs: jobs.find((job) => job.id === a.job_id) ?? null }));
+      }
     } else {
       await route.fulfill({ status: 404, json: { message: `Table not mocked: ${table}` } });
       return;
