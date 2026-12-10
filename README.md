@@ -5,7 +5,7 @@ A job board and crew communication web app for a traffic control company. Dispat
 ## Team Members
 
 | Name                 | Role / Focus | GitHub        |
-| -------------------- | ------------ | -----------   |
+| -------------------- | ------------ | ------------- |
 | Tary-Denise Tupouata | Lead         | @Tarydenise   |
 | Landon Thomas Stucki | Contributor  | @landonstucki |
 
@@ -13,11 +13,19 @@ A job board and crew communication web app for a traffic control company. Dispat
 
 ConeZone is a job board and crew app for a traffic control company. Dispatchers post jobs, assign field workers and supervisors, and track each job's status. Workers log in on their phones and see only the jobs they're assigned to.
 
-This branch (`bakeoff-2`) is a prototype built with a **static rendering architecture**. Astro builds every page to plain HTML ahead of time, small Svelte 5 islands handle the interactive parts in the browser, and Supabase provides login and a PostgreSQL database. There is no app server: Row Level Security policies and database functions decide who can see and change what.
+ConeZone is built with a **static rendering architecture**. Astro builds every page to plain HTML ahead of time, small Svelte 5 islands handle the interactive parts in the browser, and Supabase provides login and a PostgreSQL database. There is no app server: Row Level Security policies and database functions decide who can see and change what.
 
-See the full specification in [docs/SPEC.md](docs/SPEC.md) (add a copy or link to the spec doc here).
+See the full specification in [docs/SPEC.md](docs/SPEC.md).
 
 **Live demo:** [https://conezone-bakeoff2.netlify.app](https://conezone-bakeoff2.netlify.app)
+
+## Documentation
+
+- [Architecture](docs/architecture.md): diagrams of the system, data model, and request flows
+- [API](docs/api.md): Supabase tables, database functions, and error codes
+- [Deployment](docs/deployment.md): Supabase and Netlify setup, CI/CD, and rollback
+- [Architecture Decision Records](docs/adr/index.md): why we chose this stack and design
+- [All docs](docs/index.md)
 
 ## User Roles and Permissions
 
@@ -92,6 +100,8 @@ Run both before you push. 'npm run typecheck' runs 'astro check', which finds ty
 ## API Documentation
 
 ConeZone has no server of its own. The browser talks to Supabase directly with `@supabase/supabase-js`, and the database enforces every rule. The full schema is in `supabase/schema.sql`.
+
+Full reference, with examples and every error case: [docs/api.md](docs/api.md).
 
 ### Pages
 
