@@ -204,8 +204,17 @@ grant insert (
     notes
   ) on public.jobs to authenticated;
 -- The only way a person can change a job's status.
-create function public.set_job_status(p_job_id bigint, p_status text) returns void language plpgsql security definer
-set search_path = '' as $$ begin if not public.is_office() then raise exception 'You do not have access to this action' using errcode = 'PT403';
+-- Office roles can change any job. A Supervisor can start or complete a job they're on.
+create or replace function public.set_job_status(p_job_id bigint, p_status text) returns void language plpgsql security definer
+set search_path = '' as $$ begin if not public.is_office() then if public.my_role() is distinct
+from 'supervisor' then raise exception 'You do not have access to this action' using errcode = 'PT403';
+end if;
+-- Not on this job: answer Not found, so job ids can't be probed
+if not public.is_job_member(p_job_id) then raise exception 'Not found' using errcode = 'PT404';
+end if;
+-- Cancelling stays with Dispatchers and Admins
+if p_status = 'cancelled' then raise exception 'You do not have access to this action' using errcode = 'PT403';
+end if;
 end if;
 -- Open and Staffed are set automatically in F7, never by hand
 if p_status not in ('in_progress', 'completed', 'cancelled') then raise exception 'That status change is not allowed' using errcode = 'PT409';
