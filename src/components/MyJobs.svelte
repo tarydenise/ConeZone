@@ -1,26 +1,30 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
   import { supabase } from '../lib/supabase.js';
   import { requireAction } from '../lib/auth.js';
   import { STATUS_LABELS } from '../lib/jobStatus.js';
   import { formatDate, formatTime, isOvernight, hasJobEnded } from '../lib/time.js';
   import { todayLocal } from '../lib/jobValidation.js';
+  import type { JobRecord } from '../lib/db.js';
   import Loading from './Loading.svelte';
   import Empty from './Empty.svelte';
   import ErrorMessage from './ErrorMessage.svelte';
   import AccessDenied from './AccessDenied.svelte';
 
-  let state = $state('loading'); // 'loading' | 'denied' | 'error' | 'loaded'
-  let today = $state([]);
-  let upcoming = $state([]);
+  // The job fields shown on a My Jobs card.
+  type MyJob = Pick<JobRecord, 'id' | 'title' | 'address' | 'date' | 'start_time' | 'end_time' | 'status'>;
+
+  let pageState = $state<'loading' | 'denied' | 'error' | 'loaded'>('loading');
+  let today = $state<MyJob[]>([]);
+  let upcoming = $state<MyJob[]>([]);
 
   async function loadMyJobs() {
-    state = 'loading';
+    pageState = 'loading';
 
     const access = await requireAction('job.view_own');
     if (!access) return; // being sent to Login
     if (!access.allowed) {
-      state = 'denied';
+      pageState = 'denied';
       return;
     }
 
@@ -29,7 +33,8 @@
       const { data, error } = await supabase
         .from('assignments')
         .select('jobs(id, title, address, date, start_time, end_time, status)')
-        .eq('user_id', access.user.id);
+        .eq('user_id', access.user.id)
+        .overrideTypes<{ jobs: MyJob | null }[], { merge: false }>();
       if (error) throw error;
 
       const now = new Date();
@@ -37,15 +42,15 @@
 
       const current = data
         .map((row) => row.jobs)
-        .filter((job) => job && !hasJobEnded(job, now)) // hide jobs that are over
+        .filter((job): job is MyJob => job !== null && !hasJobEnded(job, now)) // hide jobs that are over
         .sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
 
       today = current.filter((job) => job.date <= todayStr); // includes overnight jobs still running
       upcoming = current.filter((job) => job.date > todayStr);
-      state = 'loaded';
+      pageState = 'loaded';
     } catch (error) {
       console.error('Could not load My Jobs:', error);
-      state = 'error';
+      pageState = 'error';
     }
   }
 
@@ -54,7 +59,7 @@
   });
 </script>
 
-{#snippet card(job)}
+{#snippet card(job: MyJob)}
   <li>
     <a class="job" href={`/jobs/view?id=${job.id}`}>
       <span class="when">
@@ -68,11 +73,11 @@
   </li>
 {/snippet}
 
-{#if state === 'loading'}
+{#if pageState === 'loading'}
   <Loading />
-{:else if state === 'denied'}
+{:else if pageState === 'denied'}
   <AccessDenied />
-{:else if state === 'error'}
+{:else if pageState === 'error'}
   <ErrorMessage message="Could not load your jobs." onretry={loadMyJobs} />
 {:else}
   <h1>My Jobs</h1>

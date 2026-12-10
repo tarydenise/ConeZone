@@ -1,5 +1,11 @@
-<script>
-  let { message = 'Something went wrong.', onretry } = $props();
+<script lang="ts">
+  interface Props {
+    message?: string;
+    /** If given, a Retry button is shown that calls it. */
+    onretry?: () => void;
+  }
+
+  let { message = "Something went wrong.", onretry }: Props = $props();
 </script>
 
 <div class="state" role="alert">
@@ -8,6 +14,16 @@
 </div>
 
 <style>
-  .state { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 16px; text-align: center; }
-  p { margin: 0; color: #a40000; }
+  .state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 32px 16px;
+    text-align: center;
+  }
+  p {
+    margin: 0;
+    color: #a40000;
+  }
 </style>

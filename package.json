@@ -11,7 +11,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "test": "vitest run",
-    "typecheck": "astro sync && tsc --noEmit",
+    "typecheck": "astro check && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit",
     "test:e2e": "playwright test"
   },
   "repository": {
@@ -34,8 +34,10 @@
     "typescript": "^6.0.3"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.12",
     "@playwright/test": "^1.65.2",
     "@types/node": "^24.19.4",
+    "svelte-check": "^4.7.9",
     "vitest": "^5.1.0"
   }
 }

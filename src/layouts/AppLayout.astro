@@ -1,6 +1,10 @@
 ---
 import BaseLayout from './BaseLayout.astro';
 import AppHeader from '../components/AppHeader.svelte';
+import type { Props as BaseLayoutProps } from './BaseLayout.astro';
+
+type Props = BaseLayoutProps;
+
 const { title = 'ConeZone' } = Astro.props;
 ---
 

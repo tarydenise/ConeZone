@@ -70,13 +70,24 @@ Permissions are enforced in the interface and on the server.
 | Field Worker | worker2@conezone.test    |
 | Field Worker | worker3@conezone.test    |
 
-### Tests
+### Tests and Type Checks
 
     npm test             # unit tests (Vitest)
     npm run typecheck    # strict TypeScript check
     npm run test:e2e     # end-to-end tests (Playwright); first time: npx playwright install chromium
 
 All of these run automatically on every pull request.
+
+    npm run typecheck
+
+Run both before you push. 'npm run typecheck' runs 'astro check', which finds type errors in '.ts.', '.astro' and '.svelte' files. The project uses strict Typescript, so 'any' is not allowed.
+
+### Database types
+
+`src/lib/database.types.ts` is generated from the Supabase database. Don't edit it by hand. After changing `supabase/schema.sql`, regenerate it:
+
+    npx supabase login
+    npx supabase gen types typescript --remote=YOUR_PROJECT_ID --schema public | Out-File -Encoding utf8 src/lib/database.types.ts
 
 ## API Documentation
 
