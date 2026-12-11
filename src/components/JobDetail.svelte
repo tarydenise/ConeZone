@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { supabase } from '../lib/supabase.js';
-  import { requireUser } from '../lib/auth.js';
+  import { requireUser, type AuthContext } from '../lib/auth.js';
   import { can } from '../lib/permissions.js';
   import { ROLE_LABELS, type Role } from '../lib/nav.js';
   import type { AssignmentRow, JobRecord, Person, ProfileRow } from '../lib/db.js';
@@ -17,6 +17,7 @@
   import ErrorMessage from './ErrorMessage.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import AssignDialog from './AssignDialog.svelte';
+  import JobThread from './JobThread.svelte';
 
   type DetailJob = Pick<
     JobRecord,
@@ -42,6 +43,7 @@
   let eligible = $state<Person[]>([]);
   // Until the profile loads, assume the least access.
   let role = $state<Role>('field_worker');
+  let me = $state<AuthContext | null>(null);
   let statusError = $state('');
   let crewError = $state('');
   let changing = $state(false);
@@ -67,9 +69,10 @@
   async function loadJob({ quiet = false } = {}) {
     if (!quiet) pageState = 'loading';
 
-    const me = await requireUser();
-    if (!me) return; // being sent to Login
-    role = me.profile.role;
+    const user = await requireUser();
+    if (!user) return; // being sent to Login
+    me = user;
+    role = user.profile.role;
 
     const id = new URLSearchParams(location.search).get('id');
     if (!id || !/^\d+$/.test(id)) {
@@ -291,7 +294,7 @@
         {#each crew as member (member.id)}
           <li>
             <span>
-              {member.name}{#if !member.isActive} (inactive){/if}
+              {member.name}{member.isActive ? '' : ' (inactive)'}
               <small>{member.role ? ROLE_LABELS[member.role] : ''}</small>
             </span>
             {#if canManageCrew}
@@ -303,6 +306,13 @@
       </ul>
     {/if}
   </section>
+
+  {#if me}
+    <!-- Keyed by job, so the thread reloads only if a different job is opened -->
+    {#key job.id}
+      <JobThread jobId={job.id} {me} />
+    {/key}
+  {/if}
 
   <ConfirmDialog
     bind:this={cancelDialog}

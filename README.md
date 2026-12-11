@@ -35,7 +35,7 @@ Permissions are enforced in the interface and on the server.
 | View check-in log           | No           | Own jobs               | Yes        | Yes     |
 | Manage users and roles      | No           | No                     | No         | Yes     |
 
-**In this prototype:** only Dispatchers and Admins change a job's status (there is no job supervisor flag yet). Messaging, check-in, and announcements are not built.
+**In this prototype:** only Dispatchers and Admins change a job's status (there is no job supervisor flag yet). Check-in is not built. In a job thread, people edit and delete their own messages, and only Admins delete other people's.
 
 **How permissions are enforced:** the database is the security boundary. Every table has Row Level Security, so each user can only read the rows their role allows, and jobs a worker isn't assigned to simply don't come back. Changing a job's status or crew is only possible through database functions that check the user's role first. The interface also hides buttons each role can't use, but that's only for convenience.
 
@@ -58,6 +58,8 @@ Permissions are enforced in the interface and on the server.
 1. In Supabase, go to Authentication > Sign In / Providers > Email. Turn off **Confirm email** and set the minimum password length to 8.
 2. Open the SQL Editor and run `supabase/schema.sql`.
 3. Create the test users in Authentication > Users > Add user (password `Password123!`, Auto Confirm on), then run `supabase/seed.sql`.
+
+**Database set up before messages and announcements were added?** Run only the last section of `supabase/schema.sql` (from "F9 and F11: Messages" to the end), then the announcements part at the end of `supabase/seed.sql`, and regenerate the database types (below).
 
 ### Test users (development only)
 
@@ -101,9 +103,10 @@ ConeZone has no server of its own. The browser talks to Supabase directly with `
 | `/`                   | Sends you to your home page  | Logged in                                       |
 | `/jobs`               | All jobs with staffed counts | Dispatcher, Admin                               |
 | `/jobs/new`           | New job form                 | Dispatcher, Admin                               |
-| `/jobs/view?id=5`     | Job details and crew         | Dispatcher, Admin, or someone on the job's crew |
+| `/jobs/view?id=5`     | Job details, crew, and the job's messages | Dispatcher, Admin, or someone on the job's crew |
 | `/jobs/edit?id=5`     | Edit job form                | Dispatcher, Admin                               |
 | `/my-jobs`            | Your upcoming jobs           | Logged in                                       |
+| `/announcements`      | Company announcements; Dispatchers and Admins also post and delete them | Logged in |
 
 ### Tables
 
@@ -112,6 +115,9 @@ ConeZone has no server of its own. The browser talks to Supabase directly with `
 | `profiles`    | Your own; Dispatchers and Admins see everyone; crew members see each other | Nobody from the app (roles are set in Supabase)                                                |
 | `jobs`        | Dispatchers and Admins see all; crew members see their jobs                | Dispatchers and Admins create, edit details, and delete. `status` can't be written directly. |
 | `assignments` | Dispatchers and Admins see all; crew members see their jobs' crews         | Only through the functions below                                                               |
+| `messages`    | Announcements (no job): everyone. Job messages: Dispatchers, Admins, and the job's crew | Announcements: Dispatchers and Admins post and delete. Job messages: the same people post; authors edit the text and delete; Admins delete any. The database fills in the author and times. |
+
+`messages` holds both job threads (F9) and announcements (F11): a message without a job is an announcement. Read them through the functions below, which add each author's name.
 
 ### Database functions (`supabase.rpc`)
 
@@ -120,6 +126,8 @@ ConeZone has no server of its own. The browser talks to Supabase directly with `
 | `set_job_status(p_job_id, p_status)`   | Change status to `in_progress`, `completed`, or `cancelled` | Dispatcher, Admin | PT403, PT404, PT409        |
 | `assign_workers(p_job_id, p_user_ids)` | Add workers to a job and update Open/Staffed                      | Dispatcher, Admin | PT400, PT403, PT404, PT409 |
 | `remove_assignment(p_assignment_id)`   | Remove a worker and update Open/Staffed                           | Dispatcher, Admin | PT403, PT404, PT409        |
+| `list_announcements(p_before_created_at, p_before_id, p_limit)` | Announcements, newest first, with author name and role. Pass the oldest one you have for the ones before it | Logged in | PT403 |
+| `list_job_messages(p_job_id, p_before_created_at, p_before_id, p_limit)` | A job's messages, newest first, with author name, role, and whether they're active | Dispatcher, Admin, or the job's crew | PT404 |
 
 ### Error codes
 
@@ -140,7 +148,8 @@ A job you aren't allowed to see returns no row, so it looks exactly like a job t
 - Times use the browser's time zone and assume everyone is in the company's time zone. Daylight saving changes are ignored.
 - The job supervisor flag and Supervisor status changes are not built, so only Dispatchers and Admins change status.
 - Roles and deactivation are managed in the Supabase dashboard. There is no admin screen.
-- Announcements, Profile, messaging, check-in, and search and filters are planned in the feature plans but not built.
+- Profile, check-in, and search and filters are planned in the feature plans but not built.
+- Messages and announcements appear when a page loads; there are no live updates.
 - There is no password reset, and email confirmation is turned off for the prototype.
 - The job list loads every job at once (no pagination).
 - The phone menu for Dispatchers and Admins does not trap keyboard focus.
@@ -160,9 +169,9 @@ The full MVP list is in [docs/feature-inventory.md](docs/feature-inventory.md). 
 | F6  | [Job CRUD and status](docs/plans/F6-job-crud.md)                                    | Planned |
 | F7  | [Job assignments, staffing, and My Jobs](docs/plans/F7-job-assignments-staffing.md) | Planned |
 | F8  | [Job board search and filters](docs/plans/F8-job-board-search-filters.md)           | Planned |
-| F9  | [Job message threads](docs/plans/F9-job-message-threads.md)                         | Planned |
+| F9  | [Job message threads](docs/plans/F9-job-message-threads.md)                         | Built   |
 | F10 | [Check-in and check-out](docs/plans/F10-check-in-out.md)                            | Planned |
-| F11 | [Announcements](docs/plans/F11-announcements.md)                                    | Planned |
+| F11 | [Announcements](docs/plans/F11-announcements.md)                                    | Built   |
 
 Each feature has its own plan in [docs/plans](docs/plans).
 
