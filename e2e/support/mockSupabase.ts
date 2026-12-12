@@ -7,8 +7,9 @@ import type { Page, Route } from '@playwright/test';
 //   GET  /rest/v1/<table> (profiles, jobs, assignments, messages)
 //   POST, PATCH, DELETE /rest/v1/messages
 //   POST /rest/v1/rpc/list_announcements and /rest/v1/rpc/list_job_messages
+//   POST /rest/v1/rpc/check_in, check_out, job_check_ins, my_check_ins
 // Routes match by path, so it works whatever PUBLIC_SUPABASE_URL the site was built with.
-// The messages rules copy the database's (supabase/schema.sql), which are tested on their own.
+// The messages and check-in rules copy the database's (supabase/schema.sql), which are tested on their own.
 
 export type Role = 'admin' | 'dispatcher' | 'supervisor' | 'field_worker';
 export type JobStatus = 'open' | 'staffed' | 'in_progress' | 'completed' | 'cancelled';
@@ -38,6 +39,8 @@ export interface MockJob {
 export interface MockAssignment {
   job_id: number;
   user_id: string;
+  checked_in_at?: string | null;
+  checked_out_at?: string | null;
 }
 
 /** A job message (job_id set) or an announcement (job_id null). */
@@ -81,6 +84,32 @@ export function daysFromNow(n: number): string {
   d.setDate(d.getDate() + n);
   const pad = (v: number): string => String(v).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** A job's date and times (local), starting n minutes from now and lasting some hours. */
+export function startingIn(minutes: number, hours = 8): Pick<MockJob, 'date' | 'start_time' | 'end_time'> {
+  const start = new Date(Date.now() + minutes * 60_000);
+  const end = new Date(start.getTime() + hours * 3_600_000);
+  const pad = (v: number): string => String(v).padStart(2, '0');
+  const date = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+  const clock = (d: Date): string => `${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+  return { date, start_time: clock(start), end_time: clock(end) };
+}
+
+/** Why a job can't be checked in to now, or null (the database's check_in_problem, in local time). */
+function checkInProblem(job: MockJob): string | null {
+  if (job.status === 'cancelled') return 'This job was cancelled';
+  if (job.status === 'completed') return 'This job is completed';
+  const [y = 0, mo = 1, d = 1] = job.date.split('-').map(Number);
+  const at = (time: string, extraDays = 0): number => {
+    const [h = 0, mi = 0] = time.split(':').map(Number);
+    return new Date(y, mo - 1, d + extraDays, h, mi).getTime();
+  };
+  const start = at(job.start_time);
+  const end = at(job.end_time, job.end_time < job.start_time ? 1 : 0);
+  if (Date.now() < start - 3_600_000) return 'Check-in opens 1 hour before the start';
+  if (Date.now() >= end) return 'This job has ended';
+  return null;
 }
 
 /** A moment n minutes ago, as the database would send it. */
@@ -250,6 +279,42 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
             author_role: author?.role ?? 'field_worker', author_is_active: author?.is_active ?? false
           };
         });
+        return route.fulfill({ json: rows });
+      }
+      if (table === 'check_in' || table === 'check_out') {
+        const jobId = args.p_job_id ?? null;
+        const word = table === 'check_in' ? 'check in' : 'check out';
+        if (me?.role !== 'field_worker' && me?.role !== 'supervisor') {
+          return refuse(403, 'PT403', `Only Field Workers and Supervisors ${word}`);
+        }
+        const mine = assignments.find((a) => a.job_id === jobId && a.user_id === me.id);
+        const job = jobs.find((j) => j.id === jobId);
+        if (!mine || !job) return refuse(404, 'PT404', 'Not found');
+        if (table === 'check_in') {
+          if (mine.checked_in_at) return refuse(409, 'PT409', 'You are already checked in');
+          const problem = checkInProblem(job);
+          if (problem) return refuse(422, 'PT422', problem);
+          mine.checked_in_at = now();
+          return route.fulfill({ json: mine.checked_in_at });
+        }
+        if (!mine.checked_in_at) return refuse(409, 'PT409', 'You have not checked in');
+        if (mine.checked_out_at) return refuse(409, 'PT409', 'You are already checked out');
+        mine.checked_out_at = now();
+        return route.fulfill({ json: mine.checked_out_at });
+      }
+      if (table === 'job_check_ins') {
+        const jobId = args.p_job_id ?? null;
+        if (!canSeeJob(me, jobId)) return refuse(404, 'PT404', 'Not found');
+        const seesAll = isOffice(me) || me?.role === 'supervisor';
+        const rows = assignments
+          .filter((a) => a.job_id === jobId && (seesAll || a.user_id === me?.id))
+          .map((a) => ({ user_id: a.user_id, checked_in_at: a.checked_in_at ?? null, checked_out_at: a.checked_out_at ?? null }));
+        return route.fulfill({ json: rows });
+      }
+      if (table === 'my_check_ins') {
+        const rows = assignments
+          .filter((a) => me !== undefined && a.user_id === me.id)
+          .map((a) => ({ job_id: a.job_id, checked_in_at: a.checked_in_at ?? null, checked_out_at: a.checked_out_at ?? null }));
         return route.fulfill({ json: rows });
       }
       return refuse(404, 'PGRST202', `Function not mocked: ${table}`);
