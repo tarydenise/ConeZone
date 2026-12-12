@@ -57,6 +57,7 @@ Permissions are enforced in the interface and on the server.
 
 1. In Supabase, go to Authentication > Sign In / Providers > Email. Turn off **Confirm email** and set the minimum password length to 8.
 2. Open the SQL Editor and run `supabase/schema.sql`.
+   If your project already has the earlier schema, run `supabase/migrations/202612130001_profile_management.sql` instead.
 3. Create the test users in Authentication > Users > Add user (password `Password123!`, Auto Confirm on), then run `supabase/seed.sql`.
 
 ### Test users (development only)
@@ -103,13 +104,18 @@ ConeZone has no server of its own. The browser talks to Supabase directly with `
 | `/jobs/new`           | New job form                 | Dispatcher, Admin                               |
 | `/jobs/view?id=5`     | Job details and crew         | Dispatcher, Admin, or someone on the job's crew |
 | `/jobs/edit?id=5`     | Edit job form                | Dispatcher, Admin                               |
+| `/jobs?search=main&date=2026-10-24&status=open&page=1` | Searchable, filterable, paginated job board | Logged in |
 | `/my-jobs`            | Your upcoming jobs           | Logged in                                       |
+| `/profile`            | Edit your personal details and password | Logged in                            |
+
+The job board filters by title, client, or address; date; and status. Filters combine, persist in the URL, and show 25 results per page. Open jobs display their staffing count and how many more workers are needed. Dispatchers and Admins see all jobs; Field Workers and Supervisors see only assigned jobs through database Row Level Security.
 
 ### Tables
 
-| Table           | Read                                                                       | Write                                                                                          |
-| --------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `profiles`    | Your own; Dispatchers and Admins see everyone; crew members see each other | Nobody from the app (roles are set in Supabase)                                                |
+| Table             | Read                                                                       | Write                                                                                          |
+| ----------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `profiles`        | Your own; Dispatchers and Admins see everyone; crew members see each other | Users can update their own name; roles and active status are set in Supabase                   |
+| `profile_details` | Your own private phone and certifications                                  | Only through `update_my_profile`; other users cannot read these fields                          |
 | `jobs`        | Dispatchers and Admins see all; crew members see their jobs                | Dispatchers and Admins create, edit details, and delete. `status` can't be written directly. |
 | `assignments` | Dispatchers and Admins see all; crew members see their jobs' crews         | Only through the functions below                                                               |
 
@@ -120,6 +126,7 @@ ConeZone has no server of its own. The browser talks to Supabase directly with `
 | `set_job_status(p_job_id, p_status)`   | Change status to `in_progress`, `completed`, or `cancelled` | Dispatcher, Admin | PT403, PT404, PT409        |
 | `assign_workers(p_job_id, p_user_ids)` | Add workers to a job and update Open/Staffed                      | Dispatcher, Admin | PT400, PT403, PT404, PT409 |
 | `remove_assignment(p_assignment_id)`   | Remove a worker and update Open/Staffed                           | Dispatcher, Admin | PT403, PT404, PT409        |
+| `update_my_profile(p_name, p_phone, p_certifications)` | Atomically update your own name and private details | Logged in | Invalid fields are rejected |
 
 ### Error codes
 
@@ -140,7 +147,7 @@ A job you aren't allowed to see returns no row, so it looks exactly like a job t
 - Times use the browser's time zone and assume everyone is in the company's time zone. Daylight saving changes are ignored.
 - The job supervisor flag and Supervisor status changes are not built, so only Dispatchers and Admins change status.
 - Roles and deactivation are managed in the Supabase dashboard. There is no admin screen.
-- Announcements, Profile, messaging, check-in, and search and filters are planned in the feature plans but not built.
+- Announcements, messaging, check-in, and search and filters are planned in the feature plans but not built.
 - There is no password reset, and email confirmation is turned off for the prototype.
 - The job list loads every job at once (no pagination).
 - The phone menu for Dispatchers and Admins does not trap keyboard focus.

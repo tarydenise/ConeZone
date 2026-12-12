@@ -100,6 +100,32 @@ function equalsFilter(url: URL, column: string): string | null {
   return value?.startsWith('eq.') ? value.slice(3) : null;
 }
 
+function userIdFromRequest(route: Route): string | null {
+  const authorization = route.request().headers().authorization;
+  const token = authorization?.replace(/^Bearer /, '').split('.')[1];
+  if (!token) return null;
+
+  try {
+    const payload: unknown = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
+    if (typeof payload !== 'object' || payload === null || !('sub' in payload)) return null;
+    return typeof payload.sub === 'string' ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+function searchTerms(url: URL): string[] {
+  const expression = url.searchParams.get('or');
+  if (!expression) return [];
+  return expression.split(',').flatMap((filter) => {
+    const marker = '.ilike.';
+    const markerIndex = filter.indexOf(marker);
+    if (markerIndex < 0) return [];
+    const pattern = filter.slice(markerIndex + marker.length).replace(/^"/, '').replace(/"$/, '');
+    return [pattern.slice(1, -1).toLowerCase()];
+  });
+}
+
 export async function mockSupabase(page: Page, data: MockData): Promise<void> {
   const jobs = data.jobs ?? [];
   const assignments = data.assignments ?? [];
@@ -133,6 +159,7 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
     const url = new URL(route.request().url());
     const table = url.pathname.split('/').pop();
     const wantsOne = (route.request().headers()['accept'] ?? '').includes('vnd.pgrst.object');
+    const authenticatedId = userIdFromRequest(route);
 
     let rows: object[];
     if (table === 'profiles') {
@@ -141,10 +168,58 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
         .filter((u) => id === null || u.id === id)
         .map(({ id: userId, name, role, is_active }) => ({ id: userId, name, role, is_active }));
     } else if (table === 'jobs') {
-      rows = jobs.map((job) => ({
+      const currentUser = data.users.find((user) => user.id === authenticatedId);
+      let filteredJobs = jobs.filter((job) =>
+        currentUser?.role === 'admin' || currentUser?.role === 'dispatcher'
+          ? true
+          : assignments.some((assignment) => assignment.job_id === job.id && assignment.user_id === authenticatedId),
+      );
+      const date = equalsFilter(url, 'date');
+      const status = equalsFilter(url, 'status');
+      const terms = searchTerms(url);
+      if (date) filteredJobs = filteredJobs.filter((job) => job.date === date);
+      if (status) filteredJobs = filteredJobs.filter((job) => job.status === status);
+      if (terms.length) {
+        const term = terms[0];
+        filteredJobs = filteredJobs.filter((job) =>
+          [job.title, job.client_name ?? '', job.address].some((value) => value.toLowerCase().includes(term)),
+        );
+      }
+
+      filteredJobs.sort((a, b) =>
+        a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time),
+      );
+      const total = filteredJobs.length;
+      const offset = Number(url.searchParams.get('offset') ?? 0);
+      const limitValue = url.searchParams.get('limit');
+      const limit = limitValue ? Number(limitValue) : total;
+      filteredJobs = filteredJobs.slice(offset, offset + limit);
+      rows = filteredJobs.map((job) => ({
         ...job,
         assignments: [{ count: assignments.filter((a) => a.job_id === job.id).length }]
       }));
+      if ((route.request().method() === 'HEAD')) {
+        await route.fulfill({
+          status: 200,
+          headers: {
+            'content-range': `*/${total}`,
+            'access-control-expose-headers': 'content-range',
+          },
+          body: '',
+        });
+        return;
+      }
+      if (!wantsOne) {
+        const lastIndex = rows.length > 0 ? offset + rows.length - 1 : offset;
+        await route.fulfill({
+          json: rows,
+          headers: {
+            'content-range': rows.length ? `${offset}-${lastIndex}/${total}` : `*/${total}`,
+            'access-control-expose-headers': 'content-range',
+          },
+        });
+        return;
+      }
     } else if (table === 'assignments') {
       const userId = equalsFilter(url, 'user_id');
       rows = assignments

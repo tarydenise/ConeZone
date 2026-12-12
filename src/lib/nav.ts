@@ -18,7 +18,8 @@ export interface NavItem {
 // Only pages built in this bakeoff are listed.
 export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'My Jobs', href: '/my-jobs', roles: ['field_worker', 'supervisor'] },
-  { label: 'Jobs', href: '/jobs', roles: ['dispatcher', 'admin'] },
+  { label: 'Jobs', href: '/jobs', roles: ['dispatcher', 'admin', 'supervisor', 'field_worker'] },
+  { label: 'Profile', href: '/profile', roles: ['admin', 'dispatcher', 'supervisor', 'field_worker'] },
 ];
 
 export function navFor(role: Role): NavItem[] {

@@ -57,9 +57,11 @@ Same core features as Bakeoff 1, so the two stacks can be compared fairly.
 - **F6:** only Dispatchers and Admins change a job's status. Without the job supervisor flag, the Supervisor status rules in F6 (FR-7, AC-7) are not included.
 - **F7:** the job supervisor flag is not included.
 
-### Out of scope
+### Out of scope for the initial bakeoff
 
 Profile (F5), search and filters (F8), messaging (F9), check-in (F10), announcements (F11), real-time updates, notifications, and offline support.
+
+Since the initial bakeoff, F5 Profile Management and F8 Job Board Search and Filters have been implemented. Their current acceptance criteria and behavior are documented in [F5](plans/F5-profile-management.md) and [F8](plans/F8-job-board-search-filters.md).
 
 ### Assignment minimum requirements
 
