@@ -19,6 +19,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'My Jobs', href: '/my-jobs', roles: ['field_worker', 'supervisor'] },
   { label: 'Jobs', href: '/jobs', roles: ['dispatcher', 'admin'] },
+  { label: 'Announcements', href: '/announcements', roles: ['field_worker', 'supervisor', 'dispatcher', 'admin'] },
 ];
 
 export function navFor(role: Role): NavItem[] {
