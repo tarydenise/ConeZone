@@ -35,7 +35,7 @@ Permissions are enforced in the interface and on the server.
 | View check-in log           | No           | Own jobs               | Yes        | Yes     |
 | Manage users and roles      | No           | No                     | No         | Yes     |
 
-**In this prototype:** Supervisors can start and complete jobs they're assigned to, and only Dispatchers and Admins can cancel. Check-in is not built. In a job thread, people edit and delete their own messages, and only Admins delete other people's.
+**In this prototype:** Supervisors can start and complete jobs they're assigned to, and only Dispatchers and Admins can cancel. A Supervisor sees the check-in log of the jobs they are assigned to. In a job thread, people edit and delete their own messages, and only Admins delete other people's.
 
 **How permissions are enforced:** the database is the security boundary. Every table has Row Level Security, so each user can only read the rows their role allows, and jobs a worker isn't assigned to simply don't come back. Changing a job's status or crew is only possible through database functions that check the user's role first. The interface also hides buttons each role can't use, but that's only for convenience.
 
@@ -74,7 +74,7 @@ Permissions are enforced in the interface and on the server.
 2. Open the SQL Editor and run `supabase/schema.sql`.
 3. Create the test users in Authentication > Users > Add user (password `Password123!`, Auto Confirm on), then run `supabase/seed.sql`.
 
-**Database set up before messages and announcements were added?** Run only the last section of `supabase/schema.sql` (from "F9 and F11: Messages" to the end), then the announcements part at the end of `supabase/seed.sql`, and regenerate the database types (below).
+**Database set up before a feature was added?** Run only that feature's section of `supabase/schema.sql` (each starts with a heading such as "F9 and F11: Messages" or "F10: Check-in and check-out" and runs to the next one), then regenerate the database types (below). The sample announcements are the last statement in `supabase/seed.sql`.
 
 ### Test users (development only)
 
@@ -118,53 +118,59 @@ ConeZone has no server of its own. The browser talks to Supabase directly with `
 | `/`                   | Sends you to your home page                                             | Logged in                                       |
 | `/jobs`               | All jobs with staffed counts                                            | Dispatcher, Admin                               |
 | `/jobs/new`           | New job form                                                            | Dispatcher, Admin                               |
-| `/jobs/view?id=5`     | Job details, crew, and the job's messages                               | Dispatcher, Admin, or someone on the job's crew |
+| `/jobs/view?id=5`     | Job details, crew, check-in, and the job's messages                     | Dispatcher, Admin, or someone on the job's crew |
 | `/jobs/edit?id=5`     | Edit job form                                                           | Dispatcher, Admin                               |
-| `/my-jobs`            | Your upcoming jobs                                                      | Logged in                                       |
+| `/my-jobs`            | Your upcoming jobs, with Check in on today's                            | Logged in                                       |
 | `/announcements`      | Company announcements; Dispatchers and Admins also post and delete them | Logged in                                       |
 
 ### Tables
 
-| Table           | Read                                                                                    | Write                                                                                                                                                                                       |
-| --------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `profiles`    | Your own; Dispatchers and Admins see everyone; crew members see each other              | Nobody from the app (roles are set in Supabase)                                                                                                                                             |
-| `jobs`        | Dispatchers and Admins see all; crew members see their jobs                             | Dispatchers and Admins create, edit details, and delete. `status` can't be written directly.                                                                                              |
-| `assignments` | Dispatchers and Admins see all; crew members see their jobs' crews                      | Only through the functions below                                                                                                                                                            |
-| `messages`    | Announcements (no job): everyone. Job messages: Dispatchers, Admins, and the job's crew | Announcements: Dispatchers and Admins post and delete. Job messages: the same people post; authors edit the text and delete; Admins delete any. The database fills in the author and times. |
+| Table           | Read                                                                                                                | Write                                                                                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `profiles`    | Your own; Dispatchers and Admins see everyone; crew members see each other                                          | Nobody from the app (roles are set in Supabase)                                                                                                                                             |
+| `jobs`        | Dispatchers and Admins see all; crew members see their jobs                                                         | Dispatchers and Admins create, edit details, and delete. `status` can't be written directly.                                                                                              |
+| `assignments` | Dispatchers and Admins see all; crew members see their jobs' crews. Check-in times only through the functions below | Only through the functions below                                                                                                                                                            |
+| `messages`    | Announcements (no job): everyone. Job messages: Dispatchers, Admins, and the job's crew                             | Announcements: Dispatchers and Admins post and delete. Job messages: the same people post; authors edit the text and delete; Admins delete any. The database fills in the author and times. |
 
 `messages` holds both job threads (F9) and announcements (F11): a message without a job is an announcement. Read them through the functions below, which add each author's name.
 
 ### Database functions (`supabase.rpc`)
 
+| Function                                                                   | Purpose                                                                                                                                                              | Who                                                    | Errors                     |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------- |
+| `set_job_status(p_job_id, p_status)`                                     | Change status to `in_progress`, `completed`, or `cancelled`                                                                                                    | Dispatcher, Admin; Supervisor on own jobs (not cancel) | PT403, PT404, PT409        |
+| `assign_workers(p_job_id, p_user_ids)`                                   | Add workers to a job and update Open/Staffed                                                                                                                         | Dispatcher, Admin                                      | PT400, PT403, PT404, PT409 |
+| `remove_assignment(p_assignment_id)`                                     | Remove a worker and update Open/Staffed                                                                                                                              | Dispatcher, Admin                                      | PT403, PT404, PT409        |
+| `list_announcements(p_before_created_at, p_before_id, p_limit)`          | Announcements, newest first, with author name and role. Pass the oldest one you have for the ones before it                                                          | Logged in                                              | PT403                      |
+| `list_job_messages(p_job_id, p_before_created_at, p_before_id, p_limit)` | A job's messages, newest first, with author name, role, and whether they're active                                                                                   | Dispatcher, Admin, or the job's crew                   | PT404                      |
+| `check_in(p_job_id)`                                                     | Check yourself in with the database's time. Open from 1 hour before the start until the end (overnight jobs end the next day), on Open, Staffed, or In Progress jobs | Field Worker or Supervisor on the crew                 | PT403, PT404, PT409, PT422 |
+| `check_out(p_job_id)`                                                    | Check yourself out with the database's time, once, after checking in (any status)                                                                                    | Field Worker or Supervisor on the crew                 | PT403, PT404, PT409        |
+| `job_check_ins(p_job_id)`                                                | Check-in and check-out times: everyone's for Dispatchers, Admins, and the job's Supervisors; only your own for Field Workers                                         | Dispatcher, Admin, or the job's crew                   | PT404                      |
+| `my_check_ins()`                                                         | Your own times on every job you're on                                                                                                                                | Logged in                                              |                            |
+
 ### Error codes
 
-| Function                                                                   | Purpose                                                                                                     | Who                                                    | Errors                     |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------- |
-| `set_job_status(p_job_id, p_status)`                                     | Change status to `in_progress`, `completed`, or `cancelled`                                           | Dispatcher, Admin; Supervisor on own jobs (not cancel) | PT403, PT404, PT409        |
-| `assign_workers(p_job_id, p_user_ids)`                                   | Add workers to a job and update Open/Staffed                                                                | Dispatcher, Admin                                      | PT400, PT403, PT404, PT409 |
-| `remove_assignment(p_assignment_id)`                                     | Remove a worker and update Open/Staffed                                                                     | Dispatcher, Admin                                      | PT403, PT404, PT409        |
-| `list_announcements(p_before_created_at, p_before_id, p_limit)`          | Announcements, newest first, with author name and role. Pass the oldest one you have for the ones before it | Logged in                                              | PT403                      |
-| `list_job_messages(p_job_id, p_before_created_at, p_before_id, p_limit)` | A job's messages, newest first, with author name, role, and whether they're active                          | Dispatcher, Admin, or the job's crew                   | PT404                      |
-
-| Code      | Meaning                                                                                                            |
-| --------- | ------------------------------------------------------------------------------------------------------------------ |
-| `PT400` | Bad input (for example, no one picked, or someone who can't be assigned)                                           |
-| `PT403` | Your role can't do this                                                                                            |
-| `PT404` | Not found                                                                                                          |
-| `PT409` | Not allowed right now: final job, invalid status change, already on the job, fully staffed, or "remove crew first" |
-| `42501` | Direct write blocked by the database's permissions                                                                 |
-| `23514` | A field broke a database rule (length, range, or equal start and end times)                                        |
+| Code      | Meaning                                                                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PT400` | Bad input (for example, no one picked, or someone who can't be assigned)                                                                                      |
+| `PT403` | Your role can't do this                                                                                                                                       |
+| `PT404` | Not found                                                                                                                                                     |
+| `PT409` | Not allowed right now: final job, invalid status change, already on the job, fully staffed, "remove crew first", already checked in or out, or not checked in |
+| `PT422` | Check-in is closed: too early, the job has ended, or it is Cancelled or Completed                                                                             |
+| `42501` | Direct write blocked by the database's permissions                                                                                                            |
+| `23514` | A field broke a database rule (length, range, or equal start and end times)                                                                                   |
 
 A job you aren't allowed to see returns no row, so it looks exactly like a job that doesn't exist.
 
 ## Known Issues and Future Improvements
 
 - Every protected page shows "Loading..." briefly, because the login check runs in the browser after the static page loads.
-- Times use the browser's time zone and assume everyone is in the company's time zone. Daylight saving changes are ignored.
+- Job dates and times are entered and shown as plain local times, and assume everyone is in the company's time zone (Mountain). Check-in times are shown in Mountain time, and the database checks the check-in window in Mountain time.
 - The job supervisor flag and Supervisor status changes are not built, so only Dispatchers and Admins change status.
 - Roles and deactivation are managed in the Supabase dashboard. There is no admin screen.
-- Profile, check-in, and search and filters are planned in the feature plans but not built.
-- Messages and announcements appear when a page loads; there are no live updates.
+- Profile, and search and filters, are planned in the feature plans but not built.
+- A worker who forgets to check out stays checked in; nobody can correct check-in times from the app.
+- Messages, announcements, and check-ins appear when a page loads; there are no live updates.
 - There is no password reset, and email confirmation is turned off for the prototype.
 - The job list loads every job at once (no pagination).
 - The phone menu for Dispatchers and Admins does not trap keyboard focus.
@@ -185,7 +191,7 @@ The full MVP list is in [docs/feature-inventory.md](docs/feature-inventory.md). 
 | F7  | [Job assignments, staffing, and My Jobs](docs/plans/F7-job-assignments-staffing.md) | Planned |
 | F8  | [Job board search and filters](docs/plans/F8-job-board-search-filters.md)           | Planned |
 | F9  | [Job message threads](docs/plans/F9-job-message-threads.md)                         | Built   |
-| F10 | [Check-in and check-out](docs/plans/F10-check-in-out.md)                            | Planned |
+| F10 | [Check-in and check-out](docs/plans/F10-check-in-out.md)                            | Built   |
 | F11 | [Announcements](docs/plans/F11-announcements.md)                                    | Built   |
 
 Each feature has its own plan in [docs/plans](docs/plans).

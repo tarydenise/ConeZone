@@ -650,3 +650,186 @@ revoke execute on function public.list_job_messages(bigint, timestamptz, bigint,
 from public,
   anon;
 grant execute on function public.list_job_messages(bigint, timestamptz, bigint, int) to authenticated;
+-- =========================================================
+-- F10: Check-in and check-out
+-- A database that already has everything above only needs this section:
+-- run from here to the end of the file in the SQL Editor.
+-- =========================================================
+-- Times are stored on the assignment, so removing someone from a job removes them too.
+alter table public.assignments
+add column checked_in_at timestamptz,
+  add column checked_out_at timestamptz,
+  add constraint assignments_check_out_after_in check (
+    checked_out_at is null
+    or (
+      checked_in_at is not null
+      and checked_out_at > checked_in_at
+    )
+  );
+-- Crew members read their jobs' crews, but not each other's times.
+-- The times are read through job_check_ins() and my_check_ins() below.
+revoke select on public.assignments
+from authenticated,
+  anon;
+grant select (id, job_id, user_id, created_at) on public.assignments to authenticated;
+-- The company works in Mountain time. Job dates and times are in this time zone.
+create function public.company_time_zone() returns text language sql immutable
+set search_path = '' as $$
+select 'America/Denver' $$;
+-- Why someone can't check in to a job now, or null if they can.
+-- Check-in is open from 1 hour before the start until the end (overnight jobs end the next day).
+create function public.check_in_problem(
+  p_status text,
+  p_date date,
+  p_start time,
+  p_end time,
+  p_now timestamptz
+) returns text language sql stable
+set search_path = '' as $$
+select case
+    when p_status = 'cancelled' then 'This job was cancelled'
+    when p_status = 'completed' then 'This job is completed'
+    when p_status not in ('open', 'staffed', 'in_progress') then 'Check-in is not open for this job'
+    when p_now < ((p_date + p_start) at time zone public.company_time_zone()) - interval '1 hour' then 'Check-in opens 1 hour before the start'
+    when p_now >= (
+      p_date + p_end + case
+        when p_end < p_start then interval '1 day'
+        else interval '0'
+      end
+    ) at time zone public.company_time_zone() then 'This job has ended'
+  end $$;
+revoke execute on function public.check_in_problem(text, date, time, time, timestamptz)
+from public,
+  anon,
+  authenticated;
+-- Check the logged-in user in. The time is always the database's own.
+create function public.check_in(p_job_id bigint) returns timestamptz language plpgsql security definer
+set search_path = '' as $$
+declare v_assignment_id bigint;
+v_checked_in_at timestamptz;
+v_job public.jobs;
+v_problem text;
+begin if coalesce(public.my_role() not in ('field_worker', 'supervisor'), true) then raise exception 'Only Field Workers and Supervisors check in' using errcode = 'PT403';
+end if;
+-- Locking the row makes a quick second tap wait, then see the first check-in
+select id,
+  checked_in_at into v_assignment_id,
+  v_checked_in_at
+from public.assignments
+where job_id = p_job_id
+  and user_id = (
+    select auth.uid()
+  ) for
+update;
+if not found then raise exception 'Not found' using errcode = 'PT404';
+end if;
+if v_checked_in_at is not null then raise exception 'You are already checked in' using errcode = 'PT409';
+end if;
+select * into v_job
+from public.jobs
+where id = p_job_id;
+v_problem := public.check_in_problem(
+  v_job.status,
+  v_job.date,
+  v_job.start_time,
+  v_job.end_time,
+  now()
+);
+if v_problem is not null then raise exception '%',
+v_problem using errcode = 'PT422';
+end if;
+update public.assignments
+set checked_in_at = now()
+where id = v_assignment_id;
+return now();
+end;
+$$;
+revoke execute on function public.check_in(bigint)
+from public,
+  anon;
+grant execute on function public.check_in(bigint) to authenticated;
+-- Check the logged-in user out, once, after checking in. Allowed whatever the job's status.
+create function public.check_out(p_job_id bigint) returns timestamptz language plpgsql security definer
+set search_path = '' as $$
+declare v_assignment_id bigint;
+v_checked_in_at timestamptz;
+v_checked_out_at timestamptz;
+begin if coalesce(public.my_role() not in ('field_worker', 'supervisor'), true) then raise exception 'Only Field Workers and Supervisors check out' using errcode = 'PT403';
+end if;
+select id,
+  checked_in_at,
+  checked_out_at into v_assignment_id,
+  v_checked_in_at,
+  v_checked_out_at
+from public.assignments
+where job_id = p_job_id
+  and user_id = (
+    select auth.uid()
+  ) for
+update;
+if not found then raise exception 'Not found' using errcode = 'PT404';
+end if;
+if v_checked_in_at is null then raise exception 'You have not checked in' using errcode = 'PT409';
+end if;
+if v_checked_out_at is not null then raise exception 'You are already checked out' using errcode = 'PT409';
+end if;
+update public.assignments
+set checked_out_at = now()
+where id = v_assignment_id;
+return now();
+end;
+$$;
+revoke execute on function public.check_out(bigint)
+from public,
+  anon;
+grant execute on function public.check_out(bigint) to authenticated;
+-- A job's check-in times. Dispatchers, Admins, and Supervisors on the job see everyone's;
+-- a Field Worker sees only their own.
+create function public.job_check_ins(p_job_id bigint) returns table (
+  user_id uuid,
+  checked_in_at timestamptz,
+  checked_out_at timestamptz
+) language plpgsql stable security definer
+set search_path = '' as $$ begin if not (
+    public.is_office()
+    or public.is_job_member(p_job_id)
+  ) then raise exception 'Not found' using errcode = 'PT404';
+end if;
+return query
+select a.user_id,
+  a.checked_in_at,
+  a.checked_out_at
+from public.assignments a
+where a.job_id = p_job_id
+  and (
+    public.is_office()
+    or public.my_role() = 'supervisor'
+    or a.user_id = (
+      select auth.uid()
+    )
+  );
+end;
+$$;
+revoke execute on function public.job_check_ins(bigint)
+from public,
+  anon;
+grant execute on function public.job_check_ins(bigint) to authenticated;
+-- The logged-in user's own check-in times on every job they're on (for My Jobs).
+create function public.my_check_ins() returns table (
+  job_id bigint,
+  checked_in_at timestamptz,
+  checked_out_at timestamptz
+) language sql stable security definer
+set search_path = '' as $$
+select a.job_id,
+  a.checked_in_at,
+  a.checked_out_at
+from public.assignments a
+where a.user_id = (
+    select auth.uid()
+  )
+  and public.my_role() is not null $$;
+revoke execute on function public.my_check_ins()
+from public,
+  anon;
+grant execute on function public.my_check_ins() to authenticated;

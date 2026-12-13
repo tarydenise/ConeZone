@@ -25,5 +25,17 @@ export type JobMessageRow = Override<
   { author_role: Role; edited_at: string | null }
 >;
 
+/** Check-in times. The generated types can't tell that they may be empty. */
+export interface CheckInTimes {
+  checked_in_at: string | null;
+  checked_out_at: string | null;
+}
+
+/** One row of job_check_ins: a crew member's check-in times. */
+export type CrewCheckIn = Override<DbFunctions['job_check_ins']['Returns'][number], CheckInTimes>;
+
+/** One row of my_check_ins: my own times on one job. */
+export type MyCheckIn = Override<DbFunctions['my_check_ins']['Returns'][number], CheckInTimes>;
+
 /** Someone who can be picked for a crew. */
 export type Person = Pick<ProfileRow, 'id' | 'name' | 'role'>;

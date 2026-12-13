@@ -25,6 +25,7 @@ const EXPECTED: Record<Action, Role[]> = {
   'announcement.view': ['admin', 'dispatcher', 'supervisor', 'field_worker'],
   'announcement.delete': ['admin', 'dispatcher'],
   'message.delete_any': ['admin'],
+  'checkin.view_crew': ['admin', 'dispatcher', 'supervisor'],
 };
 
 describe('PERMISSIONS', () => {
