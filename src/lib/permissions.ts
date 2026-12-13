@@ -12,12 +12,15 @@ export const PERMISSIONS = {
   'assignment.manage': ['admin', 'dispatcher'],
   'message.post_own_job': ['admin', 'dispatcher', 'supervisor', 'field_worker'],
   'message.post_any_job': ['admin', 'dispatcher'],
-  'announcement.post': ['admin', 'dispatcher'],
   'checkin.self': ['supervisor', 'field_worker'],
   'checkin.view_log_own_jobs': ['admin', 'dispatcher', 'supervisor'],
   'checkin.view_log_all': ['admin', 'dispatcher'],
   'user.manage': ['admin'],
   'user.list': ['admin', 'dispatcher'],
+  'announcement.view': ['admin', 'dispatcher', 'supervisor', 'field_worker'],
+  'announcement.post': ['admin', 'dispatcher'],
+  'announcement.delete': ['admin', 'dispatcher'],
+  'message.delete_any': ['admin'],
 } as const satisfies Record<string, readonly Role[]>;
 
 // Union of every valid action ('job.view_any' | 'job.view_own' | ...)
