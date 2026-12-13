@@ -421,3 +421,406 @@ end;
 $$;
 create trigger jobs_check_workers_needed before
 update on public.jobs for each row execute function public.check_workers_needed();
+-- =========================================================
+-- F9 and F11: Messages
+-- Job threads (F9) and company announcements (F11) share this table.
+-- A database that already has everything above only needs this section:
+-- run from here to the end of the file in the SQL Editor.
+-- =========================================================
+create table public.messages (
+  id bigint generated always as identity primary key,
+  -- The job a message belongs to. Empty only for announcements.
+  -- Deleting a job deletes its messages.
+  job_id bigint references public.jobs (id) on delete cascade,
+  author_id uuid not null default auth.uid() references public.profiles (id) on delete restrict,
+  body text not null check (
+    char_length(body) between 1 and 2000
+    and btrim(body, E' \t\r\n') <> ''
+  ),
+  is_announcement boolean not null default false,
+  edited_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  -- A job message must have a job, and an announcement must not
+  constraint messages_job_or_announcement check (is_announcement = (job_id is null))
+);
+-- A job's thread, in order
+create index messages_job_id_created_at_idx on public.messages (job_id, created_at);
+-- The announcements list, newest first
+create index messages_announcements_idx on public.messages (created_at desc, id desc)
+where is_announcement;
+alter table public.messages enable row level security;
+-- ---------- Announcements (F11) ----------
+-- Everyone who is logged in and active can read announcements
+create policy "Everyone can read announcements" on public.messages for
+select to authenticated using (
+    is_announcement
+    and public.my_role() is not null
+  );
+-- Only Dispatchers and Admins post announcements, and only as themselves
+create policy "Office can post announcements" on public.messages for
+insert to authenticated with check (
+    is_announcement
+    and job_id is null
+    and public.is_office()
+    and author_id = (
+      select auth.uid()
+    )
+  );
+-- Only Dispatchers and Admins delete announcements. Nobody edits them.
+create policy "Office can delete announcements" on public.messages for delete to authenticated using (
+  is_announcement
+  and public.is_office()
+);
+-- ---------- Job threads (F9) ----------
+-- Dispatchers and Admins see every thread; crew members see their own jobs' threads.
+-- Someone removed from a job stops seeing its thread; their old messages stay for the others.
+create policy "Office and crew can read job threads" on public.messages for
+select to authenticated using (
+    not is_announcement
+    and (
+      public.is_office()
+      or public.is_job_member(job_id)
+    )
+  );
+-- The same people can post, as themselves, on a job of any status
+create policy "Office and crew can post in job threads" on public.messages for
+insert to authenticated with check (
+    not is_announcement
+    and author_id = (
+      select auth.uid()
+    )
+    and (
+      public.is_office()
+      or public.is_job_member(job_id)
+    )
+  );
+-- Authors edit their own job messages (only the text: see the grants below)
+create policy "Authors can edit their job messages" on public.messages for
+update to authenticated using (
+    not is_announcement
+    and author_id = (
+      select auth.uid()
+    )
+    and (
+      public.is_office()
+      or public.is_job_member(job_id)
+    )
+  ) with check (
+    author_id = (
+      select auth.uid()
+    )
+  );
+-- Authors delete their own job messages, and Admins delete any.
+-- Dispatchers can't delete other people's messages.
+create policy "Authors and Admins can delete job messages" on public.messages for delete to authenticated using (
+  not is_announcement
+  and (
+    public.my_role() = 'admin'
+    or (
+      author_id = (
+        select auth.uid()
+      )
+      and (
+        public.is_office()
+        or public.is_job_member(job_id)
+      )
+    )
+  )
+);
+-- The browser may only send the text, the job, and whether it is an announcement.
+-- author_id and the times are filled in by the database.
+revoke insert,
+  update on public.messages
+from authenticated,
+  anon;
+grant insert (job_id, body, is_announcement) on public.messages to authenticated;
+grant update (body) on public.messages to authenticated;
+-- Editing the text records when it was edited
+create function public.mark_message_edited() returns trigger language plpgsql
+set search_path = '' as $$ begin if new.body is distinct
+from old.body then new.edited_at := now();
+new.updated_at := now();
+end if;
+return new;
+end;
+$$;
+create trigger messages_mark_edited before
+update on public.messages for each row execute function public.mark_message_edited();
+-- ---------- Lists with each author's name ----------
+-- Field Workers can't read every profile (a Dispatcher's, or a crewmate removed from
+-- the job), so these functions look the names up. Each checks who is asking first.
+-- Both return the newest first. To get older ones, pass the oldest message you have.
+create function public.list_announcements(
+  p_before_created_at timestamptz default null,
+  p_before_id bigint default null,
+  p_limit int default 50
+) returns table (
+  id bigint,
+  body text,
+  created_at timestamptz,
+  author_id uuid,
+  author_name text,
+  author_role text
+) language plpgsql stable security definer
+set search_path = '' as $$ begin if public.my_role() is null then raise exception 'Log in to see announcements' using errcode = 'PT403';
+end if;
+return query
+select m.id,
+  m.body,
+  m.created_at,
+  m.author_id,
+  p.name,
+  p.role
+from public.messages m
+  join public.profiles p on p.id = m.author_id
+where m.is_announcement
+  and (
+    p_before_created_at is null
+    or (m.created_at, m.id) < (
+      p_before_created_at,
+      coalesce(p_before_id, 9223372036854775807)
+    )
+  )
+order by m.created_at desc,
+  m.id desc
+limit least(greatest(p_limit, 1), 100);
+end;
+$$;
+revoke execute on function public.list_announcements(timestamptz, bigint, int)
+from public,
+  anon;
+grant execute on function public.list_announcements(timestamptz, bigint, int) to authenticated;
+create function public.list_job_messages(
+  p_job_id bigint,
+  p_before_created_at timestamptz default null,
+  p_before_id bigint default null,
+  p_limit int default 50
+) returns table (
+  id bigint,
+  body text,
+  created_at timestamptz,
+  edited_at timestamptz,
+  author_id uuid,
+  author_name text,
+  author_role text,
+  author_is_active boolean
+) language plpgsql stable security definer
+set search_path = '' as $$ begin -- Not on the crew (or no such job): looks the same as a job that doesn't exist
+  if not (
+    public.is_office()
+    or public.is_job_member(p_job_id)
+  ) then raise exception 'Not found' using errcode = 'PT404';
+end if;
+return query
+select m.id,
+  m.body,
+  m.created_at,
+  m.edited_at,
+  m.author_id,
+  p.name,
+  p.role,
+  p.is_active
+from public.messages m
+  join public.profiles p on p.id = m.author_id
+where m.job_id = p_job_id
+  and not m.is_announcement
+  and (
+    p_before_created_at is null
+    or (m.created_at, m.id) < (
+      p_before_created_at,
+      coalesce(p_before_id, 9223372036854775807)
+    )
+  )
+order by m.created_at desc,
+  m.id desc
+limit least(greatest(p_limit, 1), 100);
+end;
+$$;
+revoke execute on function public.list_job_messages(bigint, timestamptz, bigint, int)
+from public,
+  anon;
+grant execute on function public.list_job_messages(bigint, timestamptz, bigint, int) to authenticated;
+-- =========================================================
+-- F10: Check-in and check-out
+-- A database that already has everything above only needs this section:
+-- run from here to the end of the file in the SQL Editor.
+-- =========================================================
+-- Times are stored on the assignment, so removing someone from a job removes them too.
+alter table public.assignments
+add column checked_in_at timestamptz,
+  add column checked_out_at timestamptz,
+  add constraint assignments_check_out_after_in check (
+    checked_out_at is null
+    or (
+      checked_in_at is not null
+      and checked_out_at > checked_in_at
+    )
+  );
+-- Crew members read their jobs' crews, but not each other's times.
+-- The times are read through job_check_ins() and my_check_ins() below.
+revoke select on public.assignments
+from authenticated,
+  anon;
+grant select (id, job_id, user_id, created_at) on public.assignments to authenticated;
+-- The company works in Mountain time. Job dates and times are in this time zone.
+create function public.company_time_zone() returns text language sql immutable
+set search_path = '' as $$
+select 'America/Denver' $$;
+-- Why someone can't check in to a job now, or null if they can.
+-- Check-in is open from 1 hour before the start until the end (overnight jobs end the next day).
+create function public.check_in_problem(
+  p_status text,
+  p_date date,
+  p_start time,
+  p_end time,
+  p_now timestamptz
+) returns text language sql stable
+set search_path = '' as $$
+select case
+    when p_status = 'cancelled' then 'This job was cancelled'
+    when p_status = 'completed' then 'This job is completed'
+    when p_status not in ('open', 'staffed', 'in_progress') then 'Check-in is not open for this job'
+    when p_now < ((p_date + p_start) at time zone public.company_time_zone()) - interval '1 hour' then 'Check-in opens 1 hour before the start'
+    when p_now >= (
+      p_date + p_end + case
+        when p_end < p_start then interval '1 day'
+        else interval '0'
+      end
+    ) at time zone public.company_time_zone() then 'This job has ended'
+  end $$;
+revoke execute on function public.check_in_problem(text, date, time, time, timestamptz)
+from public,
+  anon,
+  authenticated;
+-- Check the logged-in user in. The time is always the database's own.
+create function public.check_in(p_job_id bigint) returns timestamptz language plpgsql security definer
+set search_path = '' as $$
+declare v_assignment_id bigint;
+v_checked_in_at timestamptz;
+v_job public.jobs;
+v_problem text;
+begin if coalesce(public.my_role() not in ('field_worker', 'supervisor'), true) then raise exception 'Only Field Workers and Supervisors check in' using errcode = 'PT403';
+end if;
+-- Locking the row makes a quick second tap wait, then see the first check-in
+select id,
+  checked_in_at into v_assignment_id,
+  v_checked_in_at
+from public.assignments
+where job_id = p_job_id
+  and user_id = (
+    select auth.uid()
+  ) for
+update;
+if not found then raise exception 'Not found' using errcode = 'PT404';
+end if;
+if v_checked_in_at is not null then raise exception 'You are already checked in' using errcode = 'PT409';
+end if;
+select * into v_job
+from public.jobs
+where id = p_job_id;
+v_problem := public.check_in_problem(
+  v_job.status,
+  v_job.date,
+  v_job.start_time,
+  v_job.end_time,
+  now()
+);
+if v_problem is not null then raise exception '%',
+v_problem using errcode = 'PT422';
+end if;
+update public.assignments
+set checked_in_at = now()
+where id = v_assignment_id;
+return now();
+end;
+$$;
+revoke execute on function public.check_in(bigint)
+from public,
+  anon;
+grant execute on function public.check_in(bigint) to authenticated;
+-- Check the logged-in user out, once, after checking in. Allowed whatever the job's status.
+create function public.check_out(p_job_id bigint) returns timestamptz language plpgsql security definer
+set search_path = '' as $$
+declare v_assignment_id bigint;
+v_checked_in_at timestamptz;
+v_checked_out_at timestamptz;
+begin if coalesce(public.my_role() not in ('field_worker', 'supervisor'), true) then raise exception 'Only Field Workers and Supervisors check out' using errcode = 'PT403';
+end if;
+select id,
+  checked_in_at,
+  checked_out_at into v_assignment_id,
+  v_checked_in_at,
+  v_checked_out_at
+from public.assignments
+where job_id = p_job_id
+  and user_id = (
+    select auth.uid()
+  ) for
+update;
+if not found then raise exception 'Not found' using errcode = 'PT404';
+end if;
+if v_checked_in_at is null then raise exception 'You have not checked in' using errcode = 'PT409';
+end if;
+if v_checked_out_at is not null then raise exception 'You are already checked out' using errcode = 'PT409';
+end if;
+update public.assignments
+set checked_out_at = now()
+where id = v_assignment_id;
+return now();
+end;
+$$;
+revoke execute on function public.check_out(bigint)
+from public,
+  anon;
+grant execute on function public.check_out(bigint) to authenticated;
+-- A job's check-in times. Dispatchers, Admins, and Supervisors on the job see everyone's;
+-- a Field Worker sees only their own.
+create function public.job_check_ins(p_job_id bigint) returns table (
+  user_id uuid,
+  checked_in_at timestamptz,
+  checked_out_at timestamptz
+) language plpgsql stable security definer
+set search_path = '' as $$ begin if not (
+    public.is_office()
+    or public.is_job_member(p_job_id)
+  ) then raise exception 'Not found' using errcode = 'PT404';
+end if;
+return query
+select a.user_id,
+  a.checked_in_at,
+  a.checked_out_at
+from public.assignments a
+where a.job_id = p_job_id
+  and (
+    public.is_office()
+    or public.my_role() = 'supervisor'
+    or a.user_id = (
+      select auth.uid()
+    )
+  );
+end;
+$$;
+revoke execute on function public.job_check_ins(bigint)
+from public,
+  anon;
+grant execute on function public.job_check_ins(bigint) to authenticated;
+-- The logged-in user's own check-in times on every job they're on (for My Jobs).
+create function public.my_check_ins() returns table (
+  job_id bigint,
+  checked_in_at timestamptz,
+  checked_out_at timestamptz
+) language sql stable security definer
+set search_path = '' as $$
+select a.job_id,
+  a.checked_in_at,
+  a.checked_out_at
+from public.assignments a
+where a.user_id = (
+    select auth.uid()
+  )
+  and public.my_role() is not null $$;
+revoke execute on function public.my_check_ins()
+from public,
+  anon;
+grant execute on function public.my_check_ins() to authenticated;

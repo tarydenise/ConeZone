@@ -16,6 +16,8 @@ export type Database = {
     Tables: {
       assignments: {
         Row: {
+          checked_in_at: string | null
+          checked_out_at: string | null
           created_at: string
           id: number
           job_id: number
@@ -23,12 +25,16 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          checked_in_at?: string | null
+          checked_out_at?: string | null
           created_at?: string
           id?: never
           job_id: number
           user_id: string
         }
         Update: {
+          checked_in_at?: string | null
+          checked_out_at?: string | null
           created_at?: string
           id?: never
           job_id?: number
@@ -108,6 +114,55 @@ export type Database = {
           },
         ]
       }
+      messages: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          edited_at: string | null
+          id: number
+          is_announcement: boolean
+          job_id: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id?: string
+          body: string
+          created_at?: string
+          edited_at?: string | null
+          id?: never
+          is_announcement?: boolean
+          job_id?: number | null
+          updated_at?: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          edited_at?: string | null
+          id?: never
+          is_announcement?: boolean
+          job_id?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -142,8 +197,70 @@ export type Database = {
         Args: { p_job_id: number; p_user_ids: string[] }
         Returns: undefined
       }
+      check_in: { Args: { p_job_id: number }; Returns: string }
+      check_in_problem: {
+        Args: {
+          p_date: string
+          p_end: string
+          p_now: string
+          p_start: string
+          p_status: string
+        }
+        Returns: string
+      }
+      check_out: { Args: { p_job_id: number }; Returns: string }
+      company_time_zone: { Args: Record<PropertyKey, never>; Returns: string }
       is_job_member: { Args: { p_job_id: number }; Returns: boolean }
       is_office: { Args: Record<PropertyKey, never>; Returns: boolean }
+      job_check_ins: {
+        Args: { p_job_id: number }
+        Returns: {
+          checked_in_at: string
+          checked_out_at: string
+          user_id: string
+        }[]
+      }
+      list_announcements: {
+        Args: {
+          p_before_created_at?: string
+          p_before_id?: number
+          p_limit?: number
+        }
+        Returns: {
+          author_id: string
+          author_name: string
+          author_role: string
+          body: string
+          created_at: string
+          id: number
+        }[]
+      }
+      list_job_messages: {
+        Args: {
+          p_before_created_at?: string
+          p_before_id?: number
+          p_job_id: number
+          p_limit?: number
+        }
+        Returns: {
+          author_id: string
+          author_is_active: boolean
+          author_name: string
+          author_role: string
+          body: string
+          created_at: string
+          edited_at: string
+          id: number
+        }[]
+      }
+      my_check_ins: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          checked_in_at: string
+          checked_out_at: string
+          job_id: number
+        }[]
+      }
       my_role: { Args: Record<PropertyKey, never>; Returns: string }
       remove_assignment: {
         Args: { p_assignment_id: number }

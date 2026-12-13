@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { supabase } from '../lib/supabase.js';
-  import { requireUser } from '../lib/auth.js';
+  import { requireUser, type AuthContext } from '../lib/auth.js';
   import { can } from '../lib/permissions.js';
   import { ROLE_LABELS, type Role } from '../lib/nav.js';
-  import type { AssignmentRow, JobRecord, Person, ProfileRow } from '../lib/db.js';
+  import type { AssignmentRow, CheckInTimes, CrewCheckIn, JobRecord, Person, ProfileRow } from '../lib/db.js';
+  import { crewCheckInText } from '../lib/checkIn.js';
   import type { PostgrestError } from '@supabase/supabase-js';
   import {
     STATUS_LABELS,
@@ -17,6 +18,8 @@
   import ErrorMessage from './ErrorMessage.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import AssignDialog from './AssignDialog.svelte';
+  import JobThread from './JobThread.svelte';
+  import CheckIn from './CheckIn.svelte';
 
   type DetailJob = Pick<
     JobRecord,
@@ -29,6 +32,7 @@
     name: string;
     role: Role | undefined;
     isActive: boolean;
+    checkIn: CheckInTimes | undefined; // only loaded for people who may see it
   }
 
   // What the crew query returns: the assignment, plus the person's profile.
@@ -42,8 +46,10 @@
   let eligible = $state<Person[]>([]);
   // Until the profile loads, assume the least access.
   let role = $state<Role>('field_worker');
+  let me = $state<AuthContext | null>(null);
   let statusError = $state('');
   let crewError = $state('');
+  let seesCrewCheckIns = $state(false);
   let changing = $state(false);
   let cancelDialog = $state<ReturnType<typeof ConfirmDialog>>();
   let deleteDialog = $state<ReturnType<typeof ConfirmDialog>>();
@@ -57,6 +63,11 @@
   const canDelete = $derived(job !== null && can(role, 'job.delete'));
   const canManageCrew = $derived(job !== null && can(role, 'assignment.manage') && !isFinal(job.status));
   const backHref = $derived(office ? '/jobs' : '/my-jobs');
+  // My own place on the crew, if I am on it and my role checks in
+  const myCrewEntry = $derived(
+    me && can(role, 'checkin.self') ? crew.find((c) => c.userId === me?.user.id) : undefined
+  );
+  const checkedInCount = $derived(crew.filter((c) => c.checkIn?.checked_in_at).length);
 
   const STATUS_BUTTONS: Partial<Record<ManualNextStatus, string>> = {
     in_progress: 'Start job (In Progress)',
@@ -67,9 +78,10 @@
   async function loadJob({ quiet = false } = {}) {
     if (!quiet) pageState = 'loading';
 
-    const me = await requireUser();
-    if (!me) return; // being sent to Login
-    role = me.profile.role;
+    const user = await requireUser();
+    if (!user) return; // being sent to Login
+    me = user;
+    role = user.profile.role;
 
     const id = new URLSearchParams(location.search).get('id');
     if (!id || !/^\d+$/.test(id)) {
@@ -100,13 +112,21 @@
         .overrideTypes<CrewRow[], { merge: false }>();
       if (crewLoadError) throw crewLoadError;
 
+      // Check-in times. The office and Supervisors see everyone's; a Field Worker gets only their own.
+      const { data: checkInRows, error: checkInError } = await supabase
+        .rpc('job_check_ins', { p_job_id: data.id })
+        .overrideTypes<CrewCheckIn[], { merge: false }>();
+      if (checkInError) throw checkInError;
+      const checkIns = new Map(checkInRows.map((c) => [c.user_id, c]));
+
       const crewList = rows
         .map((r): CrewMember => ({
           id: r.id,
           userId: r.user_id,
           name: r.profiles?.name ?? 'Unknown',
           role: r.profiles?.role,
-          isActive: r.profiles?.is_active ?? true
+          isActive: r.profiles?.is_active ?? true,
+          checkIn: checkIns.get(r.user_id)
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -127,6 +147,7 @@
 
       job = data;
       crew = crewList;
+      seesCrewCheckIns = can(role, 'checkin.view_crew'); // Supervisors only reach this page for their own jobs
       eligible = people;
       pageState = 'loaded';
     } catch (error) {
@@ -274,6 +295,16 @@
     {#if statusError}<p class="error" role="alert">{statusError}</p>{/if}
   </section>
 
+  {#if myCrewEntry && me}
+    <section class="card" aria-labelledby="checkin-title">
+      <h2 id="checkin-title" class="section-title">Check in</h2>
+      {#key job.id}
+        <CheckIn jobId={job.id} jobTitle={job.title} status={job.status} myId={me.user.id}
+          times={myCrewEntry.checkIn ?? { checked_in_at: null, checked_out_at: null }} />
+      {/key}
+    </section>
+  {/if}
+
   <section class="card crew">
     <div class="crew-head">
       <h2>Crew ({crew.length} of {job.workers_needed})</h2>
@@ -281,6 +312,10 @@
         <button class="btn" onclick={() => assignDialog?.show()}>+ Assign</button>
       {/if}
     </div>
+
+    {#if seesCrewCheckIns && crew.length > 0}
+      <p class="count">{checkedInCount} of {crew.length} checked in</p>
+    {/if}
 
     {#if crewError}<p class="error" role="alert">{crewError}</p>{/if}
 
@@ -291,9 +326,12 @@
         {#each crew as member (member.id)}
           <li>
             <span>
-              {member.name}{#if !member.isActive} (inactive){/if}
+              {member.name}{member.isActive ? '' : ' (inactive)'}
               <small>{member.role ? ROLE_LABELS[member.role] : ''}</small>
             </span>
+            {#if seesCrewCheckIns}
+              <span class="check-status" class:in={member.checkIn?.checked_in_at}>{crewCheckInText(member.checkIn)}</span>
+            {/if}
             {#if canManageCrew}
               <button class="btn secondary" disabled={changing} aria-label="Remove {member.name}"
                 onclick={() => removeWorker(member.id)}>Remove</button>
@@ -303,6 +341,13 @@
       </ul>
     {/if}
   </section>
+
+  {#if me}
+    <!-- Keyed by job, so the thread reloads only if a different job is opened -->
+    {#key job.id}
+      <JobThread jobId={job.id} {me} />
+    {/key}
+  {/if}
 
   <ConfirmDialog
     bind:this={cancelDialog}
@@ -344,6 +389,10 @@
   .crew li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-top: 1px solid #e3e3e0; }
   .crew small { display: block; color: #666; }
   .empty { color: #666; }
+  .section-title { margin: 0 0 12px; font-size: 18px; }
+  .count { margin: 8px 0 0; color: #555; }
+  .check-status { margin-left: auto; font-size: 14px; color: #666; text-align: right; }
+  .check-status.in { color: var(--ink); font-weight: 700; }
 
   @media (min-width: 600px) {
     dl { grid-template-columns: 160px 1fr; }
