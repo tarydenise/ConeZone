@@ -1,4 +1,3 @@
-
 # ADR-0008: Test with Vitest and Playwright (mocked Supabase) in GitHub Actions
 
 - **Status:** Accepted
@@ -22,7 +21,7 @@ We will test at two levels and run both automatically on every pull request.
 
 **CI: GitHub Actions** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`:
 
-1. `checks`: `npm ci`, `npm run typecheck`, `npm test`, `npm run build`
+1. `checks`: `npm ci`, `npm run typecheck`, `npm run lint` (ESLint, including no explicit `any`), `npm test`, `npm run build`
 2. `e2e`: installs Chromium, runs `npm run test:e2e`, and keeps the HTML report for 14 days
 
 A failing job blocks the pull request (with branch protection on `main`). Deployment is handled by Netlify ([ADR-0010](0010-netlify-hosting.md)).

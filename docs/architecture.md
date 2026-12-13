@@ -1,4 +1,3 @@
-
 # Architecture
 
 ConeZone is a **static website with no app server**. Astro builds every page to plain HTML ahead of time. Small Svelte 5 islands run in the browser, check who is logged in, and talk to Supabase directly. Supabase provides login (Auth), the database (Postgres), and a REST API. Row Level Security and database functions in Postgres decide who can see and change what.
@@ -34,7 +33,7 @@ The reasons behind each choice are in the [Architecture Decision Records](adr/in
 
 ![1796889749882](image/architecture/1796889749882.png)
 
-The diagram shows the main columns only. `profiles.id` is the same id as the user's login (`auth.users`). `assignments` has a unique `(job_id, user_id)` pair, so a person can't be on the same job twice. Full column rules are in the [API documentation](api.md#tables).
+The diagram shows the main columns only. `profiles.id` is the same id as the user's login (`auth.users`). `assignments` has a unique `(job_id, user_id)` pair, so a person can't be on the same job twice. Full column rules are in the [API documentation](api.md#tables). `messages` holds both job threads and announcements: a message with no job is an announcement. Check-in and check-out times are stored on the assignment.
 
 ## 4. Job status lifecycle
 

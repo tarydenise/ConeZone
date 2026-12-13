@@ -1,4 +1,3 @@
-
 # Deployment
 
 ConeZone deploys in two separate parts:
@@ -43,8 +42,7 @@ Do this once per Supabase project (for example, one for development and one for 
 ### First time
 
 1. In Netlify, choose **Add new project > Import an existing project**, connect **GitHub**, and pick the ConeZone repository.
-2. Build settings (Netlify usually detects Astro and fills these in):
-   | Setting           | Value             |
+2. Build settings (Netlify usually detects Astro and fills these in):| Setting           | Value             |
    | ----------------- | ----------------- |
    | Branch to deploy  | `main`          |
    | Build command     | `npm run build` |
@@ -79,7 +77,7 @@ The full pipeline is pictured in [architecture.md](architecture.md#6-build-test-
 - **CI** is `.github/workflows/ci.yml`. It runs on every pull request, every push to `main`, and by hand (**Actions > CI > Run workflow**). Details in [ADR-0008](adr/0008-testing-and-ci.md).
 - CI builds with a placeholder Supabase URL unless you set repository **variables** `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_PUBLISHABLE_KEY` (**Settings > Secrets and variables > Actions > Variables**). The mocked E2E tests don't need them.
 - To run the live login test in CI, add **secrets** `E2E_EMAIL` and `E2E_PASSWORD` for a real test account on the same page.
-- **Protect `main`** so nothing deploys without passing CI: **Settings > Rules > Rulesets > New branch ruleset**, target `main`, and turn on **Require a pull request before merging** (1 approval) and **Require status checks to pass** with both CI jobs: *Type check, unit tests, build* and *End-to-end tests (Playwright)*. Netlify builds separately from GitHub Actions, so this rule is what stops a failing commit from reaching production.
+- **Protect `main`** so nothing deploys without passing CI: **Settings > Rules > Rulesets > New branch ruleset**, target `main`, and turn on **Require a pull request before merging** (1 approval) and **Require status checks to pass** with both CI jobs: *Type check, lint, unit tests, build* and *End-to-end tests (Playwright)*. Netlify builds separately from GitHub Actions, so this rule is what stops a failing commit from reaching production.
 
 ## 5. Check a deploy (smoke test)
 
