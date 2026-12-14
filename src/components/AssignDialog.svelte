@@ -1,11 +1,15 @@
 <script lang="ts">
   import { ROLE_LABELS } from '../lib/nav.js';
   import type { Person } from '../lib/db.js';
+  import { canBeJobSupervisor } from '../lib/crew.js';
 
   interface Props {
     eligible: Person[];
-    /** Runs the assignment. Returns an error message, or null if it worked. */
-    onassign: (userIds: string[]) => Promise<string | null>;
+    /**
+     * Runs the assignment. supervisorId is one of userIds, or null to leave the job supervisor as it is.
+     * Returns an error message, or null if it worked.
+     */
+    onassign: (userIds: string[], supervisorId: string | null) => Promise<string | null>;
   }
 
   let { eligible, onassign }: Props = $props();
@@ -13,15 +17,27 @@
   let dialog = $state<HTMLDialogElement>();
   let search = $state('');
   let selected = $state<string[]>([]); // ids of the ticked people
+  let supervisorId = $state(''); // '' means no new job supervisor
   let saving = $state(false);
   let error = $state('');
 
   export function show() {
     search = '';
     selected = [];
+    supervisorId = '';
     error = '';
     dialog?.showModal();
   }
+
+  // Only ticked Supervisors can be picked as the job supervisor (FR-6)
+  const supervisorChoices = $derived(
+    eligible.filter((p) => selected.includes(p.id) && canBeJobSupervisor(p.role)),
+  );
+
+  // Unticking the chosen person clears the choice
+  $effect(() => {
+    if (supervisorId && !selected.includes(supervisorId)) supervisorId = '';
+  });
 
   function matches(person: Person): boolean {
     return person.name.toLowerCase().includes(search.trim().toLowerCase());
@@ -36,7 +52,7 @@
     saving = true;
     error = '';
     try {
-      const problem = await onassign([...selected]);
+      const problem = await onassign([...selected], supervisorId || null);
       if (problem) error = problem; // keep it open so they can read it
       else dialog?.close();
     } finally {
@@ -67,6 +83,23 @@
         </label>
       {/each}
     </div>
+
+    {#if supervisorChoices.length > 0}
+      <fieldset class="supervisor">
+        <legend>Job supervisor (optional)</legend>
+        <label class="pick">
+          <input type="radio" name="job-supervisor" value="" bind:group={supervisorId} />
+          <span>Keep the current job supervisor</span>
+        </label>
+        {#each supervisorChoices as person (person.id)}
+          <label class="pick">
+            <input type="radio" name="job-supervisor" value={person.id} bind:group={supervisorId} />
+            <span>{person.name}</span>
+          </label>
+        {/each}
+      </fieldset>
+    {/if}
+
     <div class="actions">
       <button class="btn" disabled={saving || eligible.length === 0}>{saving ? 'Saving...' : 'Save'}</button>
       <button class="btn secondary" type="button" onclick={() => dialog?.close()}>Cancel</button>
@@ -87,4 +120,7 @@
   .pick input { width: 22px; height: 22px; }
   small { color: #666; margin-left: 4px; }
   .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+  .supervisor { margin: 16px 0 0; padding: 0 12px 4px; border: 1.5px solid var(--line); border-radius: 6px; }
+  .supervisor legend { padding: 0 4px; font-size: 13px; font-weight: 700; }
+  .supervisor .pick:last-child { border-bottom: 0; }
 </style>

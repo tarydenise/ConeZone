@@ -20,6 +20,7 @@ export type Database = {
           checked_out_at: string | null
           created_at: string
           id: number
+          is_job_supervisor: boolean
           job_id: number
           user_id: string
         }
@@ -29,6 +30,7 @@ export type Database = {
           checked_out_at?: string | null
           created_at?: string
           id?: never
+          is_job_supervisor?: boolean
           job_id: number
           user_id: string
         }
@@ -37,6 +39,7 @@ export type Database = {
           checked_out_at?: string | null
           created_at?: string
           id?: never
+          is_job_supervisor?: boolean
           job_id?: number
           user_id?: string
         }
@@ -194,7 +197,11 @@ export type Database = {
     }
     Functions: {
       assign_workers: {
-        Args: { p_job_id: number; p_user_ids: string[] }
+        Args: {
+          p_job_id: number
+          p_supervisor_id?: string
+          p_user_ids: string[]
+        }
         Returns: undefined
       }
       check_in: { Args: { p_job_id: number }; Returns: string }
@@ -279,6 +286,10 @@ export type Database = {
       }
       set_job_status: {
         Args: { p_job_id: number; p_status: string }
+        Returns: undefined
+      }
+      set_job_supervisor: {
+        Args: { p_assignment_id: number; p_is_job_supervisor: boolean }
         Returns: undefined
       }
       set_user_active: {

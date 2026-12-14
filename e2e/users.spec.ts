@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockSupabase, type MockData, type MockUser } from './support/mockSupabase';
+import { waitForPageReady } from './support/ready';
 
 // F3: Admin user management, with Supabase mocked (see support/mockSupabase.ts).
 // The real rules (Admin only, not yourself, last Admin) live in the database functions.
@@ -40,6 +41,7 @@ const data: MockData = { users: [admin, dispatcher, lee, sam] };
 
 async function logIn(page: Page, user: MockUser): Promise<void> {
   await page.goto('/login');
+  await waitForPageReady(page);
   await page.getByLabel('Email').fill(user.email);
   await page.getByLabel('Password').fill(user.password);
   await page.getByRole('button', { name: 'Log in' }).click();

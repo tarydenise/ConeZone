@@ -14,7 +14,10 @@
   import CheckIn from './CheckIn.svelte';
 
   // The job fields shown on a My Jobs card.
-  type MyJob = Pick<JobRecord, 'id' | 'title' | 'address' | 'date' | 'start_time' | 'end_time' | 'status'>;
+  type MyJob = Pick<JobRecord, 'id' | 'title' | 'address' | 'date' | 'start_time' | 'end_time' | 'status'> & {
+    isJobSupervisor: boolean; // am I this job's supervisor?
+  };
+  type MyJobRow = { is_job_supervisor: boolean; jobs: Omit<MyJob, 'isJobSupervisor'> | null };
 
   let pageState = $state<'loading' | 'denied' | 'error' | 'loaded'>('loading');
   let today = $state<MyJob[]>([]);
@@ -39,9 +42,9 @@
       // Start from this user's own assignments, so even office roles only see their own
       const { data, error } = await supabase
         .from('assignments')
-        .select('jobs(id, title, address, date, start_time, end_time, status)')
+        .select('is_job_supervisor, jobs(id, title, address, date, start_time, end_time, status)')
         .eq('user_id', access.user.id)
-        .overrideTypes<{ jobs: MyJob | null }[], { merge: false }>();
+        .overrideTypes<MyJobRow[], { merge: false }>();
       if (error) throw error;
 
       // My own check-in times, for the Check in buttons on today's jobs
@@ -54,7 +57,7 @@
       const todayStr = todayLocal();
 
       const current = data
-        .map((row) => row.jobs)
+        .map((row) => (row.jobs ? { ...row.jobs, isJobSupervisor: row.is_job_supervisor } : null))
         .filter((job): job is MyJob => job !== null && !hasJobEnded(job, now)) // hide jobs that are over
         .sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
 
@@ -85,6 +88,7 @@
       <strong>{job.title}</strong>
       <span>{job.address}</span>
       <span class="badge {job.status}">{STATUS_LABELS[job.status]}</span>
+      {#if job.isJobSupervisor}<span class="mine">You are the job supervisor</span>{/if}
     </a>
     {#if withCheckIn && checksIn}
       <div class="check">
@@ -128,4 +132,5 @@
   .job { display: flex; flex-direction: column; gap: 4px; min-height: 44px; padding: 14px 16px; color: var(--ink); text-decoration: none; }
   .when { font-size: 13px; color: #555; }
   .badge { align-self: flex-start; margin-top: 4px; }
+  .mine { font-size: 13px; font-weight: 700; }
 </style>
