@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { minutesAgo, mockSupabase, type MockData, type MockMessage, type MockUser } from './support/mockSupabase';
+import { waitForPageReady } from './support/ready';
 
 // F11: company announcements, with Supabase mocked (see support/mockSupabase.ts).
 // The database's own rules (who may post and delete) are tested against Postgres separately.
@@ -62,6 +63,7 @@ async function logOut(page: Page): Promise<void> {
 
 async function logIn(page: Page, user: MockUser): Promise<void> {
   await page.goto('/login');
+  await waitForPageReady(page);
   await page.getByLabel('Email').fill(user.email);
   await page.getByLabel('Password').fill(user.password);
   await page.getByRole('button', { name: 'Log in' }).click();

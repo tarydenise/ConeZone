@@ -843,4 +843,216 @@ where a.user_id = (
 revoke execute on function public.my_check_ins()
 from public,
   anon;
-grant execute on function public.my_check_ins() to authenticated;
+grant execute on function public.my_check_ins() to authenticated;-- =========================================================
+-- F7 (part 2): The job supervisor
+-- One person on a crew can be marked as the job supervisor.
+-- A database that already has everything above only needs this section:
+-- run from here to the end of the file in the SQL Editor.
+-- =========================================================
+alter table public.assignments
+add column is_job_supervisor boolean not null default false;
+-- At most one job supervisor per job (FR-5)
+create unique index assignments_one_supervisor_per_job on public.assignments (job_id)
+where is_job_supervisor;
+-- Crew members may see who the job supervisor is (F10 limited which columns they can read)
+grant select (is_job_supervisor) on public.assignments to authenticated;
+-- ---------- Assign workers, now with an optional job supervisor ----------
+-- The new argument changes the function's signature, so the old one is dropped first.
+-- p_supervisor_id: one of the people being assigned, or null to leave the supervisor as it is.
+drop function public.assign_workers(bigint, uuid []);
+create function public.assign_workers(
+  p_job_id bigint,
+  p_user_ids uuid [],
+  p_supervisor_id uuid default null
+) returns void language plpgsql security definer
+set search_path = '' as $$
+declare v_job public.jobs;
+v_assigned int;
+v_valid int;
+begin if not public.is_office() then raise exception 'You do not have access to this action' using errcode = 'PT403';
+end if;
+p_user_ids := array(
+  select distinct unnest(p_user_ids)
+);
+if cardinality(p_user_ids) = 0 then raise exception 'Pick at least one person' using errcode = 'PT400';
+end if;
+if p_supervisor_id is not null
+and not p_supervisor_id = any (p_user_ids) then raise exception 'Pick the job supervisor from the people you are assigning' using errcode = 'PT400';
+end if;
+-- Lock the job so two dispatchers can't overfill it at the same moment
+select * into v_job
+from public.jobs
+where id = p_job_id for
+update;
+if not found then raise exception 'Not found' using errcode = 'PT404';
+end if;
+if v_job.status in ('completed', 'cancelled') then raise exception 'This job can no longer be changed' using errcode = 'PT409';
+end if;
+if exists (
+  select 1
+  from public.assignments
+  where job_id = p_job_id
+    and user_id = any (p_user_ids)
+) then raise exception 'That person is already on this job' using errcode = 'PT409';
+end if;
+select count(*) into v_valid
+from public.profiles
+where id = any (p_user_ids)
+  and is_active
+  and role in ('field_worker', 'supervisor');
+if v_valid <> cardinality(p_user_ids) then raise exception 'Only active Field Workers and Supervisors can be assigned' using errcode = 'PT400';
+end if;
+if p_supervisor_id is not null
+and not exists (
+  select 1
+  from public.profiles
+  where id = p_supervisor_id
+    and role = 'supervisor'
+) then raise exception 'Only a Supervisor can be the job supervisor' using errcode = 'PT400';
+end if;
+select count(*) into v_assigned
+from public.assignments
+where job_id = p_job_id;
+if v_assigned >= v_job.workers_needed then raise exception 'Job is fully staffed. Increase workers needed to add more' using errcode = 'PT409';
+elsif v_assigned + cardinality(p_user_ids) > v_job.workers_needed then raise exception 'Only % spot(s) left. Pick fewer people or increase workers needed',
+v_job.workers_needed - v_assigned using errcode = 'PT409';
+end if;
+-- A new job supervisor replaces the old one
+if p_supervisor_id is not null then
+update public.assignments
+set is_job_supervisor = false
+where job_id = p_job_id
+  and is_job_supervisor;
+end if;
+insert into public.assignments (job_id, user_id, is_job_supervisor)
+select p_job_id,
+  u.id,
+  u.id is not distinct from p_supervisor_id
+from unnest(p_user_ids) as u(id);
+perform public.sync_job_status(p_job_id);
+-- Shows in Supabase under Logs > Postgres
+raise log 'F7 assign: actor=% job=% users=% supervisor=%',
+(
+  select auth.uid()
+),
+p_job_id,
+p_user_ids,
+p_supervisor_id;
+end;
+$$;
+revoke execute on function public.assign_workers(bigint, uuid [], uuid)
+from public,
+  anon;
+grant execute on function public.assign_workers(bigint, uuid [], uuid) to authenticated;
+-- ---------- Remove a worker (same as before, now logged) ----------
+create or replace function public.remove_assignment(p_assignment_id bigint) returns void language plpgsql security definer
+set search_path = '' as $$
+declare v_job_id bigint;
+v_user_id uuid;
+v_status text;
+begin if not public.is_office() then raise exception 'You do not have access to this action' using errcode = 'PT403';
+end if;
+select job_id,
+  user_id into v_job_id,
+  v_user_id
+from public.assignments
+where id = p_assignment_id;
+if not found then raise exception 'Not found' using errcode = 'PT404';
+end if;
+select status into v_status
+from public.jobs
+where id = v_job_id for
+update;
+if v_status in ('completed', 'cancelled') then raise exception 'This job can no longer be changed' using errcode = 'PT409';
+end if;
+-- If this was the job supervisor, the job has no supervisor until another is picked (FR-7)
+delete from public.assignments
+where id = p_assignment_id;
+perform public.sync_job_status(v_job_id);
+raise log 'F7 remove: actor=% job=% user=%',
+(
+  select auth.uid()
+),
+v_job_id,
+v_user_id;
+end;
+$$;
+-- ---------- Make someone the job supervisor, or clear it ----------
+-- Dispatchers and Admins only. Picking a new one clears the old one (FR-5).
+create function public.set_job_supervisor(p_assignment_id bigint, p_is_job_supervisor boolean) returns void language plpgsql security definer
+set search_path = '' as $$
+declare v_job_id bigint;
+v_user_id uuid;
+v_status text;
+begin if not public.is_office() then raise exception 'You do not have access to this action' using errcode = 'PT403';
+end if;
+if p_is_job_supervisor is null then raise exception 'Pick yes or no' using errcode = 'PT400';
+end if;
+select job_id,
+  user_id into v_job_id,
+  v_user_id
+from public.assignments
+where id = p_assignment_id;
+if not found then raise exception 'Not found' using errcode = 'PT404';
+end if;
+-- Lock the job so two dispatchers can't pick two supervisors at the same moment
+select status into v_status
+from public.jobs
+where id = v_job_id for
+update;
+if v_status in ('completed', 'cancelled') then raise exception 'This job can no longer be changed' using errcode = 'PT409';
+end if;
+if p_is_job_supervisor then if not exists (
+  select 1
+  from public.profiles
+  where id = v_user_id
+    and role = 'supervisor'
+    and is_active
+) then raise exception 'Only an active Supervisor can be the job supervisor' using errcode = 'PT400';
+end if;
+update public.assignments
+set is_job_supervisor = false
+where job_id = v_job_id
+  and is_job_supervisor
+  and id <> p_assignment_id;
+end if;
+update public.assignments
+set is_job_supervisor = p_is_job_supervisor
+where id = p_assignment_id;
+raise log 'F7 job supervisor: actor=% job=% user=% is_job_supervisor=%',
+(
+  select auth.uid()
+),
+v_job_id,
+v_user_id,
+p_is_job_supervisor;
+end;
+$$;
+revoke execute on function public.set_job_supervisor(bigint, boolean)
+from public,
+  anon;
+grant execute on function public.set_job_supervisor(bigint, boolean) to authenticated;
+-- ---------- A role change away from Supervisor clears the flag (FR-19) ----------
+-- A trigger, so it works however the role is changed (F3's set_user_role or the dashboard).
+-- The person stays on the crew; the job just has no supervisor until another is picked.
+create function public.clear_job_supervisor_on_role_change() returns trigger language plpgsql security definer
+set search_path = '' as $$ begin
+update public.assignments
+set is_job_supervisor = false
+where user_id = new.id
+  and is_job_supervisor;
+return null;
+end;
+$$;
+revoke execute on function public.clear_job_supervisor_on_role_change()
+from public,
+  anon,
+  authenticated;
+create trigger profiles_clear_job_supervisor
+after
+update of role on public.profiles for each row
+  when (
+    old.role = 'supervisor'
+    and new.role is distinct
+    from 'supervisor'
+  ) execute function public.clear_job_supervisor_on_role_change();

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { waitForPageReady } from './support/ready';
 
 // Pages and checks that work with nobody logged in and no database.
 
@@ -18,6 +19,7 @@ test.describe('when logged out', () => {
 test.describe('Log in page', () => {
   test('has labelled fields and a link to Sign up', async ({ page }) => {
     await page.goto('/login');
+    await waitForPageReady(page);
     await expect(page.getByLabel('Email')).toBeVisible();
     await expect(page.getByLabel('Password')).toBeVisible();
 
@@ -28,6 +30,7 @@ test.describe('Log in page', () => {
 
   test('asks for both fields before trying to log in', async ({ page }) => {
     await page.goto('/login');
+    await waitForPageReady(page);
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page.getByRole('alert')).toHaveText('Enter your email and password.');
   });
@@ -36,6 +39,7 @@ test.describe('Log in page', () => {
 test.describe('Sign up page', () => {
   test('shows an error next to each invalid field', async ({ page }) => {
     await page.goto('/signup');
+    await waitForPageReady(page);
     await page.getByLabel('Email').fill('not-an-email');
     await page.getByLabel('Password').fill('short');
     await page.getByRole('button', { name: 'Sign up' }).click();

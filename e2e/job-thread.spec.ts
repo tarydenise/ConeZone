@@ -8,6 +8,7 @@ import {
   type MockMessage,
   type MockUser
 } from './support/mockSupabase';
+import { waitForPageReady } from './support/ready';
 
 // F9: job message threads on the Job Detail page, with Supabase mocked.
 // The database's own rules (crew only, author edits, Admin deletes) are tested against Postgres separately.
@@ -73,6 +74,7 @@ async function logOut(page: Page): Promise<void> {
 
 async function logIn(page: Page, user: MockUser): Promise<void> {
   await page.goto('/login');
+  await waitForPageReady(page);
   await page.getByLabel('Email').fill(user.email);
   await page.getByLabel('Password').fill(user.password);
   await page.getByRole('button', { name: 'Log in' }).click();

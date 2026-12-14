@@ -6,6 +6,7 @@
   import { ROLE_LABELS, type Role } from '../lib/nav.js';
   import type { AssignmentRow, CheckInTimes, CrewCheckIn, JobRecord, Person, ProfileRow } from '../lib/db.js';
   import { crewCheckInText } from '../lib/checkIn.js';
+  import { sortCrew, canBeJobSupervisor } from '../lib/crew.js';
   import type { PostgrestError } from '@supabase/supabase-js';
   import {
     STATUS_LABELS,
@@ -32,11 +33,12 @@
     name: string;
     role: Role | undefined;
     isActive: boolean;
+    isJobSupervisor: boolean;
     checkIn: CheckInTimes | undefined; // only loaded for people who may see it
   }
 
   // What the crew query returns: the assignment, plus the person's profile.
-  type CrewRow = Pick<AssignmentRow, 'id' | 'user_id'> & {
+  type CrewRow = Pick<AssignmentRow, 'id' | 'user_id' | 'is_job_supervisor'> & {
     profiles: Pick<ProfileRow, 'name' | 'role' | 'is_active'> | null;
   };
 
@@ -117,7 +119,7 @@
       // The crew, with each person's name and role from profiles
       const { data: rows, error: crewLoadError } = await supabase
         .from('assignments')
-        .select('id, user_id, profiles(name, role, is_active)')
+        .select('id, user_id, is_job_supervisor, profiles(name, role, is_active)')
         .eq('job_id', data.id)
         .overrideTypes<CrewRow[], { merge: false }>();
       if (crewLoadError) throw crewLoadError;
@@ -129,16 +131,18 @@
       if (checkInError) throw checkInError;
       const checkIns = new Map(checkInRows.map((c) => [c.user_id, c]));
 
-      const crewList = rows
-        .map((r): CrewMember => ({
+      // The job supervisor first, then by name
+      const crewList = sortCrew(
+        rows.map((r): CrewMember => ({
           id: r.id,
           userId: r.user_id,
           name: r.profiles?.name ?? 'Unknown',
           role: r.profiles?.role,
           isActive: r.profiles?.is_active ?? true,
+          isJobSupervisor: r.is_job_supervisor,
           checkIn: checkIns.get(r.user_id)
         }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+      );
 
       // People who could still be added (office roles only, and not on final jobs)
       let people: Person[] = [];
@@ -215,9 +219,13 @@
   }
 
   /** Used by the Assign dialog. Returns an error message, or null if it worked. */
-  async function assignWorkers(userIds: string[]): Promise<string | null> {
+  async function assignWorkers(userIds: string[], supervisorId: string | null): Promise<string | null> {
     if (!job) return 'This job is not loaded yet.';
-    const { error } = await supabase.rpc('assign_workers', { p_job_id: job.id, p_user_ids: userIds });
+    const { error } = await supabase.rpc('assign_workers', {
+      p_job_id: job.id,
+      p_user_ids: userIds,
+      ...(supervisorId ? { p_supervisor_id: supervisorId } : {})
+    });
     if (error) return crewMessage(error);
     await loadJob({ quiet: true }); // new count, and maybe Open -> Staffed
     return null;
@@ -233,6 +241,22 @@
       return;
     }
     await loadJob({ quiet: true }); // new count, and maybe Staffed -> Open
+  }
+
+  /** Make a crew member the job supervisor (the old one is cleared), or clear it. */
+  async function setJobSupervisor(member: CrewMember, isJobSupervisor: boolean): Promise<void> {
+    crewError = '';
+    changing = true;
+    const { error } = await supabase.rpc('set_job_supervisor', {
+      p_assignment_id: member.id,
+      p_is_job_supervisor: isJobSupervisor
+    });
+    changing = false;
+    if (error) {
+      crewError = crewMessage(error);
+      return;
+    }
+    await loadJob({ quiet: true });
   }
 
   onMount(() => {
@@ -337,14 +361,24 @@
           <li>
             <span>
               {member.name}{member.isActive ? '' : ' (inactive)'}
+              {#if member.isJobSupervisor}<span class="badge job-sup">Job supervisor</span>{/if}
               <small>{member.role ? ROLE_LABELS[member.role] : ''}</small>
             </span>
             {#if seesCrewCheckIns}
               <span class="check-status" class:in={member.checkIn?.checked_in_at}>{crewCheckInText(member.checkIn)}</span>
             {/if}
             {#if canManageCrew}
-              <button class="btn secondary" disabled={changing} aria-label="Remove {member.name}"
-                onclick={() => removeWorker(member.id)}>Remove</button>
+              <span class="crew-actions">
+                {#if member.isJobSupervisor}
+                  <button class="btn secondary" disabled={changing} aria-label="Clear {member.name} as job supervisor"
+                    onclick={() => setJobSupervisor(member, false)}>Clear supervisor</button>
+                {:else if canBeJobSupervisor(member.role) && member.isActive}
+                  <button class="btn secondary" disabled={changing} aria-label="Make {member.name} job supervisor"
+                    onclick={() => setJobSupervisor(member, true)}>Make supervisor</button>
+                {/if}
+                <button class="btn secondary" disabled={changing} aria-label="Remove {member.name}"
+                  onclick={() => removeWorker(member.id)}>Remove</button>
+              </span>
             {/if}
           </li>
         {/each}
@@ -403,6 +437,13 @@
   .count { margin: 8px 0 0; color: #555; }
   .check-status { margin-left: auto; font-size: 14px; color: #666; text-align: right; }
   .check-status.in { color: var(--ink); font-weight: 700; }
+  .job-sup { margin-left: 6px; font-size: 12px; vertical-align: middle; }
+  .crew li:has(.crew-actions) { flex-wrap: wrap; padding: 8px 0; }
+  .crew-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  /* On a phone the buttons get their own row under the name */
+  @media (max-width: 599px) {
+    .crew-actions { flex-basis: 100%; justify-content: flex-start; }
+  }
 
   @media (min-width: 600px) {
     dl { grid-template-columns: 160px 1fr; }

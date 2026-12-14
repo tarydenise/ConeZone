@@ -37,10 +37,12 @@ export interface MockJob {
 }
 
 export interface MockAssignment {
+  id?: number; // filled in when missing
   job_id: number;
   user_id: string;
   checked_in_at?: string | null;
   checked_out_at?: string | null;
+  is_job_supervisor?: boolean;
 }
 
 /** A job message (job_id set) or an announcement (job_id null). */
@@ -70,6 +72,15 @@ interface PageArgs {
   p_before_created_at?: string;
   p_before_id?: number;
   p_limit?: number;
+}
+
+/** Arguments of the F7 staffing functions: assign_workers, remove_assignment, set_job_supervisor. */
+interface StaffingArgs {
+  p_job_id?: number;
+  p_user_ids?: string[];
+  p_supervisor_id?: string | null;
+  p_assignment_id?: number;
+  p_is_job_supervisor?: boolean;
 }
 
 interface MessageInput {
@@ -197,6 +208,9 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
   const users = data.users;
   const jobs = structuredClone(data.jobs ?? []);
   const assignments = structuredClone(data.assignments ?? []);
+  let nextAssignmentId = 1;
+  for (const a of assignments) a.id ??= nextAssignmentId++;
+  nextAssignmentId = Math.max(0, ...assignments.map((a) => a.id ?? 0)) + 1;
   const messages = structuredClone(data.messages ?? []);
   let nextMessageId = Math.max(0, ...messages.map((m) => m.id)) + 1;
   let lastCreated = 0;
@@ -209,6 +223,14 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
     user !== undefined && assignments.some((a) => a.job_id === jobId && a.user_id === user.id);
   const canSeeJob = (user: MockUser | undefined, jobId: number | null): boolean =>
     isOffice(user) || isMember(user, jobId);
+
+  /** Open <-> Staffed, as the database's sync_job_status does. */
+  function syncJobStatus(job: MockJob): void {
+    const count = assignments.filter((a) => a.job_id === job.id).length;
+    if (job.status === 'open' && count >= job.workers_needed) job.status = 'staffed';
+    else if (job.status === 'staffed' && count < job.workers_needed) job.status = 'open';
+  }
+  const isFinal = (job: MockJob): boolean => job.status === 'completed' || job.status === 'cancelled';
 
   /** A database-made time that always moves forward, even within one millisecond. */
   function now(): string {
@@ -302,6 +324,65 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
         mine.checked_out_at = now();
         return route.fulfill({ json: mine.checked_out_at });
       }
+      // F7 staffing (the same rules as the database's functions)
+      const staff: StaffingArgs = request.postDataJSON() ?? {};
+      if (table === 'assign_workers') {
+        if (!isOffice(me)) return refuse(403, 'PT403', 'You do not have access to this action');
+        const ids = [...new Set(staff.p_user_ids ?? [])];
+        const supervisorId = staff.p_supervisor_id ?? null;
+        if (ids.length === 0) return refuse(400, 'PT400', 'Pick at least one person');
+        if (supervisorId && !ids.includes(supervisorId)) {
+          return refuse(400, 'PT400', 'Pick the job supervisor from the people you are assigning');
+        }
+        const job = jobs.find((j) => j.id === staff.p_job_id);
+        if (!job) return refuse(404, 'PT404', 'Not found');
+        if (isFinal(job)) return refuse(409, 'PT409', 'This job can no longer be changed');
+        if (assignments.some((a) => a.job_id === job.id && ids.includes(a.user_id))) {
+          return refuse(409, 'PT409', 'That person is already on this job');
+        }
+        const valid = ids.every((id) => {
+          const u = users.find((x) => x.id === id);
+          return u?.is_active && (u.role === 'field_worker' || u.role === 'supervisor');
+        });
+        if (!valid) return refuse(400, 'PT400', 'Only active Field Workers and Supervisors can be assigned');
+        if (supervisorId && users.find((u) => u.id === supervisorId)?.role !== 'supervisor') {
+          return refuse(400, 'PT400', 'Only a Supervisor can be the job supervisor');
+        }
+        const count = assignments.filter((a) => a.job_id === job.id).length;
+        if (count >= job.workers_needed) {
+          return refuse(409, 'PT409', 'Job is fully staffed. Increase workers needed to add more');
+        }
+        if (count + ids.length > job.workers_needed) {
+          return refuse(409, 'PT409', `Only ${job.workers_needed - count} spot(s) left. Pick fewer people or increase workers needed`);
+        }
+        if (supervisorId) for (const a of assignments) if (a.job_id === job.id) a.is_job_supervisor = false;
+        for (const id of ids) {
+          assignments.push({ id: nextAssignmentId++, job_id: job.id, user_id: id, is_job_supervisor: id === supervisorId });
+        }
+        syncJobStatus(job);
+        return route.fulfill({ status: 204 });
+      }
+      if (table === 'remove_assignment' || table === 'set_job_supervisor') {
+        if (!isOffice(me)) return refuse(403, 'PT403', 'You do not have access to this action');
+        const target = assignments.find((a) => a.id === staff.p_assignment_id);
+        const job = jobs.find((j) => j.id === target?.job_id);
+        if (!target || !job) return refuse(404, 'PT404', 'Not found');
+        if (isFinal(job)) return refuse(409, 'PT409', 'This job can no longer be changed');
+        if (table === 'remove_assignment') {
+          assignments.splice(assignments.indexOf(target), 1);
+          syncJobStatus(job);
+          return route.fulfill({ status: 204 });
+        }
+        if (staff.p_is_job_supervisor) {
+          const person = users.find((u) => u.id === target.user_id);
+          if (person?.role !== 'supervisor' || !person.is_active) {
+            return refuse(400, 'PT400', 'Only an active Supervisor can be the job supervisor');
+          }
+          for (const a of assignments) if (a.job_id === job.id) a.is_job_supervisor = false;
+        }
+        target.is_job_supervisor = staff.p_is_job_supervisor === true;
+        return route.fulfill({ status: 204 });
+      }
       if (table === 'job_check_ins') {
         const jobId = args.p_job_id ?? null;
         if (!canSeeJob(me, jobId)) return refuse(404, 'PT404', 'Not found');
@@ -376,8 +457,11 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
     let rows: object[];
     if (table === 'profiles') {
       const id = equalsFilter(url, 'id');
+      const active = equalsFilter(url, 'is_active');
+      const roles = url.searchParams.get('role')?.match(/^in\.\((.*)\)$/)?.[1]?.split(',') ?? null;
       rows = users
-        .filter((u) => id === null || u.id === id)
+        .filter((u) => (id === null || u.id === id) && (active === null || String(u.is_active) === active)
+          && (roles === null || roles.includes(u.role)))
         .map(({ id: userId, name, role, is_active }) => ({ id: userId, name, role, is_active }));
     } else if (table === 'jobs') {
       const id = equalsFilter(url, 'id');
@@ -397,15 +481,19 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
           .map((a) => {
             const person = users.find((u) => u.id === a.user_id);
             return {
-              id: assignments.indexOf(a) + 1,
+              id: a.id,
               user_id: a.user_id,
+              is_job_supervisor: a.is_job_supervisor ?? false,
               profiles: person ? { name: person.name, role: person.role, is_active: person.is_active } : null
             };
           });
       } else {
         rows = assignments
           .filter((a) => userId === null || a.user_id === userId)
-          .map((a) => ({ jobs: jobs.find((job) => job.id === a.job_id) ?? null }));
+          .map((a) => ({
+            is_job_supervisor: a.is_job_supervisor ?? false,
+            jobs: jobs.find((job) => job.id === a.job_id) ?? null
+          }));
       }
     } else {
       await route.fulfill({ status: 404, json: { message: `Table not mocked: ${table}` } });
