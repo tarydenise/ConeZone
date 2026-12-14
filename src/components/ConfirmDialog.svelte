@@ -1,15 +1,22 @@
-<script>
-  // onconfirm runs the action and returns an error message, or nothing if it worked.
-  let { title, message, confirmLabel = 'Confirm', onconfirm } = $props();
+<script lang="ts">
+    interface Props {
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    /** Runs the action. Returns an error message, or nothing if it worked. */
+    onconfirm: () => Promise<string | null | void>;
+  }
+
+  let { title, message, confirmLabel = 'Confirm', onconfirm }: Props = $props();
 
   const uid = $props.id(); // a unique id, so several dialogs can share a page
-  let dialog = $state();
+  let dialog = $state<HTMLDialogElement>();
   let saving = $state(false);
   let error = $state('');
 
   export function show() {
     error = '';
-    dialog.showModal();
+    dialog?.showModal();
   }
 
   async function confirm() {
@@ -18,7 +25,7 @@
     try {
       const problem = await onconfirm();
       if (problem) error = problem; // keep it open so they can read the error
-      else dialog.close();
+      else dialog?.close();
     } finally {
       saving = false;
     }
@@ -31,7 +38,7 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <div class="actions">
     <button class="btn danger" onclick={confirm} disabled={saving}>{saving ? 'Working...' : confirmLabel}</button>
-    <button class="btn secondary" onclick={() => dialog.close()} disabled={saving}>Keep it</button>
+    <button class="btn secondary" onclick={() => dialog?.close()} disabled={saving}>Keep it</button>
   </div>
 </dialog>
 

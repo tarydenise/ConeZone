@@ -1,5 +1,13 @@
-<script>
-  let { message, children } = $props();
+<script lang="ts">
+    import type { Snippet } from 'svelte';
+
+  interface Props {
+    message: string;
+    /** Optional content under the message, such as a button. */
+    children?: Snippet;
+  }
+
+  let { message, children }: Props = $props();
 </script>
 
 <div class="state">

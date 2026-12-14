@@ -1,5 +1,11 @@
-<script>
-  let { message = 'Something went wrong.', onretry } = $props();
+<script lang="ts">
+  interface Props {
+    message?: string;
+    /** If given, a Retry button is shown that calls it. */
+    onretry?: () => void;
+  }
+
+  let { message = "Something went wrong.", onretry }: Props = $props();
 </script>
 
 <div class="state" role="alert">

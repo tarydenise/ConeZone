@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
     import { onMount } from "svelte";
     import { supabase } from "../lib/supabase.js";
     import { normalizeEmail, safeRedirectPath } from "../lib/validation.js";
@@ -14,7 +14,7 @@
         if (data.session) location.replace("/");
     });
 
-    async function handleSubmit(event) {
+    async function handleSubmit(event: SubmitEvent) {
         event.preventDefault();
         error = "";
         const cleanEmail = normalizeEmail(email);

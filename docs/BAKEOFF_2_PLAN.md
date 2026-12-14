@@ -22,7 +22,7 @@ There are two goals, in this order:
 | -------------- | --------------------------------------------------------------------- | --------------------------------------------------------- |
 | Framework      | **Astro**, static output                                        | Pages are built to HTML at build time                     |
 | Islands        | **Svelte 5** components through Astro's Svelte integration      | Only the interactive parts load JavaScript                |
-| Language       | JavaScript                                                            |                                                           |
+| Language       | TypeScript (strict)                                                   | team project: no 'any'                                    |
 | Authentication | **Supabase Auth** (email and password)                          | Runs in the browser with the Supabase JavaScript library  |
 | Database       | **Supabase** (PostgreSQL)                                       | Tables written in SQL and saved in the repo               |
 | Access control | Supabase **Row Level Security** policies and database functions | The database enforces roles, since there is no app server |

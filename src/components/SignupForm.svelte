@@ -1,12 +1,15 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
   import { supabase } from '../lib/supabase.js';
-  import { normalizeEmail, validateSignup } from '../lib/validation.js';
+  import { normalizeEmail, validateSignup, type SignupInput } from '../lib/validation.js';
+
+  // One message per field, plus 'form' for errors that aren't about one field.
+  type FormErrors = Partial<Record<keyof SignupInput | 'form', string>>;
 
   let name = $state('');
   let email = $state('');
   let password = $state('');
-  let errors = $state({});
+  let errors = $state<FormErrors>({});
   let submitting = $state(false);
 
   // Already logged in? Go home.
@@ -15,7 +18,7 @@
     if (data.session) location.replace('/');
   });
 
-  async function handleSubmit(event) {
+  async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
     const cleanName = name.trim();
     const cleanEmail = normalizeEmail(email);

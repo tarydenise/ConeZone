@@ -1,5 +1,11 @@
 ---
 import '../styles/global.css';
+
+export interface Props {
+  /** Text for the browser tab. */
+  title?: string;
+}
+
 const { title = 'ConeZone' } = Astro.props;
 ---
 

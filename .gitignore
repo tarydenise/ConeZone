@@ -18,3 +18,9 @@ Thumbs.db
 
 # Stack
 .astro/
+supabase/.temp/
+
+# Playwright output
+test-results/
+playwright-report/
+blob-report/

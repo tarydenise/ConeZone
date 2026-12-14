@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
   import { requireUser } from '../lib/auth.js';
   import { homeFor } from '../lib/nav.js';
