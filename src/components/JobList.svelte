@@ -14,7 +14,7 @@
     type JobListItem = Pick<
         JobRecord,
         "id" | "title" | "client_name" | "address" | "date" | "start_time" | "end_time" | "workers_needed" | "status"
-    > & { assignments: { count: number }[] };
+    > & { assignments: { id: number }[] };
 
     let pageState = $state<"loading" | "denied" | "error" | "empty" | "loaded">("loading");
     let jobs = $state<JobListItem[]>([]);
@@ -33,7 +33,7 @@
             const { data, error } = await supabase
                 .from("jobs")
                 .select(
-                    "id, title, client_name, address, date, start_time, end_time, workers_needed, status, assignments(count)",
+                    "id, title, client_name, address, date, start_time, end_time, workers_needed, status, assignments(id)",
                 )
                 .order("date", { ascending: true })
                 .order("start_time", { ascending: true })
@@ -101,7 +101,7 @@
                                     >{/if}
                             </td>
                             <td>{job.address}</td>
-                            <td>{job.assignments[0]?.count ?? 0} / {job.workers_needed}</td>
+                            <td>{job.assignments.length ?? 0} / {job.workers_needed}</td>
                             <td
                                 ><span class="badge {job.status}"
                                     >{STATUS_LABELS[job.status]}</span
