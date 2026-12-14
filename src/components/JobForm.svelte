@@ -109,10 +109,10 @@
 <style>
   form { display: flex; flex-direction: column; gap: 16px; max-width: 560px; }
   label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; }
-  input, textarea { min-height: 44px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 6px; font: inherit; font-size: 14px; font-weight: 400; box-sizing: border-box; }
+  input, textarea { min-height: 44px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 400; box-sizing: border-box; }
   textarea { padding: 10px 12px; }
-  [aria-invalid='true'] { border-color: #a40000; }
+  [aria-invalid='true'] { border-color: var(--danger); }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .hint { margin: -8px 0 0; font-size: 13px; color: #555; }
+  .hint { margin: -8px 0 0; font-size: 13px; color: var(--muted); }
   .actions { display: flex; gap: 12px; flex-wrap: wrap; }
 </style>

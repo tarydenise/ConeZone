@@ -73,6 +73,7 @@ Permissions are enforced in the interface and on the server.
 1. In Supabase, go to Authentication > Sign In / Providers > Email. Turn off **Confirm email** and set the minimum password length to 8.
 2. Open the SQL Editor and run `supabase/schema.sql`.
 3. Create the test users in Authentication > Users > Add user (password `Password123!`, Auto Confirm on), then run `supabase/seed.sql`.
+4. To enable password recovery emails, configure SMTP for your Supabase project and update Authentication > Email Templates > Reset Password to send `{{ .Token }}` as the recovery code.
 
 **Database set up before a feature was added?** Run only that feature's section of `supabase/schema.sql` (each starts with a heading such as "F9 and F11: Messages" or "F10: Check-in and check-out" and runs to the next one), then regenerate the database types (below). The sample announcements are the last statement in `supabase/seed.sql`.
 
@@ -112,6 +113,17 @@ ConeZone has no server of its own. The browser talks to Supabase directly with `
 
 ### Pages
 
+<<<<<<< HEAD
+| Path                    | Shows                        | Who                                             |
+| ----------------------- | ---------------------------- | ----------------------------------------------- |
+| `/login`, `/signup`, `/forgot-password` | Log in, create account, reset password | Anyone                         |
+| `/`                   | Sends you to your home page  | Logged in                                       |
+| `/jobs`               | All jobs with staffed counts | Dispatcher, Admin                               |
+| `/jobs/new`           | New job form                 | Dispatcher, Admin                               |
+| `/jobs/view?id=5`     | Job details and crew         | Dispatcher, Admin, or someone on the job's crew |
+| `/jobs/edit?id=5`     | Edit job form                | Dispatcher, Admin                               |
+| `/my-jobs`            | Your upcoming jobs           | Logged in                                       |
+=======
 | Path                    | Shows                                                                   | Who                                             |
 | ----------------------- | ----------------------------------------------------------------------- | ----------------------------------------------- |
 | `/login`, `/signup` | Log in, create account                                                  | Anyone                                          |
@@ -122,6 +134,7 @@ ConeZone has no server of its own. The browser talks to Supabase directly with `
 | `/jobs/edit?id=5`     | Edit job form                                                           | Dispatcher, Admin                               |
 | `/my-jobs`            | Your upcoming jobs, with Check in on today's                            | Logged in                                       |
 | `/announcements`      | Company announcements; Dispatchers and Admins also post and delete them | Logged in                                       |
+>>>>>>> af97e4c8a60be0d15a3f29ba17f2f5ce2318dc26
 
 ### Tables
 
@@ -168,10 +181,15 @@ A job you aren't allowed to see returns no row, so it looks exactly like a job t
 - Job dates and times are entered and shown as plain local times, and assume everyone is in the company's time zone (Mountain). Check-in times are shown in Mountain time, and the database checks the check-in window in Mountain time.
 - The job supervisor flag and Supervisor status changes are not built, so only Dispatchers and Admins change status.
 - Roles and deactivation are managed in the Supabase dashboard. There is no admin screen.
+<<<<<<< HEAD
+- Announcements, Profile, messaging, check-in, and search and filters are planned in the feature plans but not built.
+- Password recovery uses Supabase email OTPs; recovery emails require SMTP configuration and the Reset Password template to include `{{ .Token }}`.
+=======
 - Profile, and search and filters, are planned in the feature plans but not built.
 - A worker who forgets to check out stays checked in; nobody can correct check-in times from the app.
 - Messages, announcements, and check-ins appear when a page loads; there are no live updates.
 - There is no password reset, and email confirmation is turned off for the prototype.
+>>>>>>> af97e4c8a60be0d15a3f29ba17f2f5ce2318dc26
 - The job list loads every job at once (no pagination).
 - The phone menu for Dispatchers and Admins does not trap keyboard focus.
 - The edit time (`updated_at`) is set by the browser, not the database.
