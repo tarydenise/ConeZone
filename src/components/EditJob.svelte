@@ -67,7 +67,7 @@
     if (!job) return { error: 'This job is not loaded yet.' };
     const { data, error } = await supabase
       .from('jobs')
-      .update({ ...toJobRow(values), updated_at: new Date().toISOString() })
+      .update(toJobRow(values))
       .eq('id', job.id)
       .select('id')
       .maybeSingle();

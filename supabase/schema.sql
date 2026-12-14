@@ -169,6 +169,8 @@ from old.status then if not (
   ) then raise exception 'That status change is not allowed' using errcode = 'PT409';
 end if;
 end if;
+-- The database stamps the edit time, so the browser can't fake it
+new.updated_at := now();
 return new;
 end;
 $$;
@@ -185,8 +187,7 @@ grant update (
     start_time,
     end_time,
     workers_needed,
-    notes,
-    updated_at
+    notes
   ) on public.jobs to authenticated;
 -- New jobs always start as Open and belong to whoever created them.
 revoke
@@ -539,7 +540,8 @@ create policy "Authors and Admins can delete job messages" on public.messages fo
 );
 -- The browser may only send the text, the job, and whether it is an announcement.
 -- author_id and the times are filled in by the database.
-revoke insert,
+revoke
+insert,
   update on public.messages
 from authenticated,
   anon;
@@ -668,7 +670,8 @@ add column checked_in_at timestamptz,
   );
 -- Crew members read their jobs' crews, but not each other's times.
 -- The times are read through job_check_ins() and my_check_ins() below.
-revoke select on public.assignments
+revoke
+select on public.assignments
 from authenticated,
   anon;
 grant select (id, job_id, user_id, created_at) on public.assignments to authenticated;
@@ -690,7 +693,9 @@ select case
     when p_status = 'cancelled' then 'This job was cancelled'
     when p_status = 'completed' then 'This job is completed'
     when p_status not in ('open', 'staffed', 'in_progress') then 'Check-in is not open for this job'
-    when p_now < ((p_date + p_start) at time zone public.company_time_zone()) - interval '1 hour' then 'Check-in opens 1 hour before the start'
+    when p_now < (
+      (p_date + p_start) at time zone public.company_time_zone()
+    ) - interval '1 hour' then 'Check-in opens 1 hour before the start'
     when p_now >= (
       p_date + p_end + case
         when p_end < p_start then interval '1 day'
@@ -709,7 +714,10 @@ declare v_assignment_id bigint;
 v_checked_in_at timestamptz;
 v_job public.jobs;
 v_problem text;
-begin if coalesce(public.my_role() not in ('field_worker', 'supervisor'), true) then raise exception 'Only Field Workers and Supervisors check in' using errcode = 'PT403';
+begin if coalesce(
+  public.my_role() not in ('field_worker', 'supervisor'),
+  true
+) then raise exception 'Only Field Workers and Supervisors check in' using errcode = 'PT403';
 end if;
 -- Locking the row makes a quick second tap wait, then see the first check-in
 select id,
@@ -754,7 +762,10 @@ set search_path = '' as $$
 declare v_assignment_id bigint;
 v_checked_in_at timestamptz;
 v_checked_out_at timestamptz;
-begin if coalesce(public.my_role() not in ('field_worker', 'supervisor'), true) then raise exception 'Only Field Workers and Supervisors check out' using errcode = 'PT403';
+begin if coalesce(
+  public.my_role() not in ('field_worker', 'supervisor'),
+  true
+) then raise exception 'Only Field Workers and Supervisors check out' using errcode = 'PT403';
 end if;
 select id,
   checked_in_at,
