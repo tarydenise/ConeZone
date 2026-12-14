@@ -8,6 +8,7 @@ import type { Page, Route } from '@playwright/test';
 //   POST, PATCH, DELETE /rest/v1/messages
 //   POST /rest/v1/rpc/list_announcements and /rest/v1/rpc/list_job_messages
 //   POST /rest/v1/rpc/check_in, check_out, job_check_ins, my_check_ins
+//   POST /rest/v1/rpc/list_users, set_user_role, set_user_active
 // Routes match by path, so it works whatever PUBLIC_SUPABASE_URL the site was built with.
 // The messages and check-in rules copy the database's (supabase/schema.sql), which are tested on their own.
 
@@ -67,7 +68,14 @@ interface Credentials {
   password?: string;
 }
 
-interface PageArgs {
+interface UserArgs {
+  p_role?: Role;
+  p_search?: string;
+  p_user_id?: string;
+  p_is_active?: boolean;
+}
+
+interface PageArgs extends UserArgs {
   p_job_id?: number;
   p_before_created_at?: string;
   p_before_id?: number;
@@ -205,7 +213,7 @@ function pageOf(rows: MockMessage[], args: PageArgs): MockMessage[] {
 
 export async function mockSupabase(page: Page, data: MockData): Promise<void> {
   // Copies, so one test's changes never reach another test
-  const users = data.users;
+  const users = structuredClone(data.users);
   const jobs = structuredClone(data.jobs ?? []);
   const assignments = structuredClone(data.assignments ?? []);
   let nextAssignmentId = 1;
@@ -397,6 +405,32 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
           .filter((a) => me !== undefined && a.user_id === me.id)
           .map((a) => ({ job_id: a.job_id, checked_in_at: a.checked_in_at ?? null, checked_out_at: a.checked_out_at ?? null }));
         return route.fulfill({ json: rows });
+      }
+      if (table === 'list_users') {
+        if (!isOffice(me)) return refuse(403, 'PT403', 'You do not have access to this action');
+        const search = (args.p_search ?? '').trim().toLowerCase();
+        const rows = users
+          .filter((u) => !args.p_role || u.role === args.p_role)
+          .filter((u) => u.name.toLowerCase().includes(search) || u.email.toLowerCase().includes(search))
+          .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+          .map(({ id, name, email, role, is_active }) => ({ id, name, email, role, is_active }));
+        return route.fulfill({ json: rows });
+      }
+      if (table === 'set_user_role' || table === 'set_user_active') {
+        if (me?.role !== 'admin') return refuse(403, 'PT403', 'You do not have access to this action');
+        const target = users.find((u) => u.id === args.p_user_id);
+        if (args.p_user_id === me.id) {
+          const what = table === 'set_user_role' ? 'change your own role' : 'deactivate your own account';
+          return refuse(409, 'PT409', `You cannot ${what}`);
+        }
+        if (!target) return refuse(404, 'PT404', 'Not found');
+        const activeAdmins = users.filter((u) => u.role === 'admin' && u.is_active).length;
+        const losesAdmin = target.role === 'admin' && target.is_active &&
+          (table === 'set_user_role' ? args.p_role !== 'admin' : args.p_is_active === false);
+        if (losesAdmin && activeAdmins <= 1) return refuse(409, 'PT409', 'At least one active Admin is required');
+        if (table === 'set_user_role' && args.p_role) target.role = args.p_role;
+        if (table === 'set_user_active' && args.p_is_active !== undefined) target.is_active = args.p_is_active;
+        return route.fulfill({ status: 204 });
       }
       return refuse(404, 'PGRST202', `Function not mocked: ${table}`);
     }

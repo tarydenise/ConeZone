@@ -843,7 +843,182 @@ where a.user_id = (
 revoke execute on function public.my_check_ins()
 from public,
   anon;
-grant execute on function public.my_check_ins() to authenticated;-- =========================================================
+grant execute on function public.my_check_ins() to authenticated;
+-- =========================================================
+-- F3: Admin user management
+-- =========================================================
+-- True for active Admins only.
+create function public.is_admin() returns boolean language sql stable security definer
+set search_path = '' as $$
+select coalesce(public.my_role() = 'admin', false) $$;
+-- Users for the Users page (and the F7 picker): name, email, role, active.
+-- Never phone numbers or passwords. Email lives in auth.users, so this
+-- function (security definer) is the only way the browser can see it.
+-- p_role: one role, or null for all. p_search: part of a name or email, or null.
+create function public.list_users(
+  p_role text default null,
+  p_search text default null
+) returns table (
+  id uuid,
+  name text,
+  email text,
+  role text,
+  is_active boolean
+) language plpgsql stable security definer
+set search_path = '' as $$
+declare v_pattern text;
+begin if not public.is_office() then raise exception 'You do not have access to this action' using errcode = 'PT403';
+end if;
+-- Treat % and _ in the search box as plain letters, not wildcards
+v_pattern := '%' || replace(
+  replace(
+    replace(coalesce(btrim(p_search), ''), '\', '\\'),
+    '%',
+    '\%'
+  ),
+  '_',
+  '\_'
+) || '%';
+return query
+select p.id,
+  p.name,
+  u.email::text,
+  p.role,
+  p.is_active
+from public.profiles p
+  join auth.users u on u.id = p.id
+where (
+    p_role is null
+    or p.role = p_role
+  )
+  and (
+    p.name ilike v_pattern
+    or u.email ilike v_pattern
+  )
+order by lower(p.name),
+  p.id;
+end;
+$$;
+revoke execute on function public.list_users(text, text)
+from public,
+  anon;
+grant execute on function public.list_users(text, text) to authenticated;
+-- Change another user's role. Admins only.
+create function public.set_user_role(p_user_id uuid, p_role text) returns void language plpgsql security definer
+set search_path = '' as $$
+declare v_old_role text;
+v_active boolean;
+begin -- Lock every Admin row first, so two Admins can't demote each other at the same moment.
+-- After the wait, the checks below see the latest roles.
+perform 1
+from public.profiles
+where role = 'admin' for
+update;
+if not public.is_admin() then raise exception 'You do not have access to this action' using errcode = 'PT403';
+end if;
+if p_role is null
+or p_role not in (
+  'admin',
+  'dispatcher',
+  'supervisor',
+  'field_worker'
+) then raise exception 'That is not a valid role' using errcode = 'PT400';
+end if;
+if p_user_id = (
+  select auth.uid()
+) then raise exception 'You cannot change your own role' using errcode = 'PT409';
+end if;
+select role,
+  is_active into v_old_role,
+  v_active
+from public.profiles
+where id = p_user_id for
+update;
+if not found then raise exception 'Not found' using errcode = 'PT404';
+end if;
+if v_old_role = p_role then return;
+end if;
+if v_old_role = 'admin'
+and v_active
+and (
+  select count(*)
+  from public.profiles
+  where role = 'admin'
+    and is_active
+) <= 1 then raise exception 'At least one active Admin is required' using errcode = 'PT409';
+end if;
+update public.profiles
+set role = p_role
+where id = p_user_id;
+-- (F7: when the job supervisor flag exists, clear it here if p_role is not 'supervisor'.)
+-- Shows in Supabase under Logs > Postgres
+raise log 'F3 role change: actor=% target=% old=% new=%',
+(
+  select auth.uid()
+),
+p_user_id,
+v_old_role,
+p_role;
+end;
+$$;
+revoke execute on function public.set_user_role(uuid, text)
+from public,
+  anon;
+grant execute on function public.set_user_role(uuid, text) to authenticated;
+-- Deactivate or reactivate another user. Admins only.
+-- A deactivated user's my_role() is null, so every policy treats them as logged out at once.
+create function public.set_user_active(p_user_id uuid, p_is_active boolean) returns void language plpgsql security definer
+set search_path = '' as $$
+declare v_role text;
+v_old_active boolean;
+begin perform 1
+from public.profiles
+where role = 'admin' for
+update;
+if not public.is_admin() then raise exception 'You do not have access to this action' using errcode = 'PT403';
+end if;
+if p_is_active is null then raise exception 'Pick active or inactive' using errcode = 'PT400';
+end if;
+if p_user_id = (
+  select auth.uid()
+) then raise exception 'You cannot deactivate your own account' using errcode = 'PT409';
+end if;
+select role,
+  is_active into v_role,
+  v_old_active
+from public.profiles
+where id = p_user_id for
+update;
+if not found then raise exception 'Not found' using errcode = 'PT404';
+end if;
+if v_old_active = p_is_active then return;
+end if;
+if v_role = 'admin'
+and not p_is_active
+and (
+  select count(*)
+  from public.profiles
+  where role = 'admin'
+    and is_active
+) <= 1 then raise exception 'At least one active Admin is required' using errcode = 'PT409';
+end if;
+update public.profiles
+set is_active = p_is_active
+where id = p_user_id;
+raise log 'F3 status change: actor=% target=% old=% new=%',
+(
+  select auth.uid()
+),
+p_user_id,
+v_old_active,
+p_is_active;
+end;
+$$;
+revoke execute on function public.set_user_active(uuid, boolean)
+from public,
+  anon;
+grant execute on function public.set_user_active(uuid, boolean) to authenticated;
+-- =========================================================
 -- F7 (part 2): The job supervisor
 -- One person on a crew can be marked as the job supervisor.
 -- A database that already has everything above only needs this section:

@@ -5,7 +5,7 @@ const EXPECTED: Record<Role, { links: string[]; home: string }> = {
     field_worker: { links: ['My Jobs', 'Announcements'], home: '/my-jobs' },
   supervisor: { links: ['My Jobs', 'Announcements'], home: '/my-jobs' },
   dispatcher: { links: ['Jobs', 'Announcements'], home: '/jobs' },
-  admin: { links: ['Jobs', 'Announcements'], home: '/jobs' },
+  admin: { links: ['Jobs', 'Announcements', 'Users'], home: '/jobs' },
 };
 
 describe('navigation by role', () => {
