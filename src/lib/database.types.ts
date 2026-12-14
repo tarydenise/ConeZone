@@ -210,6 +210,7 @@ export type Database = {
       }
       check_out: { Args: { p_job_id: number }; Returns: string }
       company_time_zone: { Args: Record<PropertyKey, never>; Returns: string }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_job_member: { Args: { p_job_id: number }; Returns: boolean }
       is_office: { Args: Record<PropertyKey, never>; Returns: boolean }
       job_check_ins: {
@@ -253,6 +254,16 @@ export type Database = {
           id: number
         }[]
       }
+      list_users: {
+        Args: { p_role?: string; p_search?: string }
+        Returns: {
+          email: string
+          id: string
+          is_active: boolean
+          name: string
+          role: string
+        }[]
+      }
       my_check_ins: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -268,6 +279,14 @@ export type Database = {
       }
       set_job_status: {
         Args: { p_job_id: number; p_status: string }
+        Returns: undefined
+      }
+      set_user_active: {
+        Args: { p_is_active: boolean; p_user_id: string }
+        Returns: undefined
+      }
+      set_user_role: {
+        Args: { p_role: string; p_user_id: string }
         Returns: undefined
       }
       shares_job_with: { Args: { p_user_id: string }; Returns: boolean }

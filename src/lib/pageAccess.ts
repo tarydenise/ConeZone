@@ -22,4 +22,5 @@ export const PAGE_ACCESS: Record<string, PageRule> = {
   '/jobs/edit': 'job.edit',
   '/jobs/view': 'job.view_own', // and the database only returns jobs you're on
   '/announcements': 'announcement.view',
+  '/users': 'user.manage',
 };

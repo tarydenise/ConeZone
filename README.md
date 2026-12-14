@@ -122,12 +122,13 @@ ConeZone has no server of its own. The browser talks to Supabase directly with `
 | `/jobs/edit?id=5`     | Edit job form                                                           | Dispatcher, Admin                               |
 | `/my-jobs`            | Your upcoming jobs, with Check in on today's                            | Logged in                                       |
 | `/announcements`      | Company announcements; Dispatchers and Admins also post and delete them | Logged in                                       |
+| `/users`              | Find users, change roles, deactivate and reactivate                     | Admin                                           |
 
 ### Tables
 
 | Table           | Read                                                                                                                | Write                                                                                                                                                                                       |
 | --------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `profiles`    | Your own; Dispatchers and Admins see everyone; crew members see each other                                          | Nobody from the app (roles are set in Supabase)                                                                                                                                             |
+| `profiles`    | Your own; Dispatchers and Admins see everyone; crew members see each other                                          | Only through `set_user_role` and `set_user_active` (Admins)                                                                                                                                             |
 | `jobs`        | Dispatchers and Admins see all; crew members see their jobs                                                         | Dispatchers and Admins create, edit details, and delete. `status` can't be written directly.                                                                                              |
 | `assignments` | Dispatchers and Admins see all; crew members see their jobs' crews. Check-in times only through the functions below | Only through the functions below                                                                                                                                                            |
 | `messages`    | Announcements (no job): everyone. Job messages: Dispatchers, Admins, and the job's crew                             | Announcements: Dispatchers and Admins post and delete. Job messages: the same people post; authors edit the text and delete; Admins delete any. The database fills in the author and times. |
@@ -147,6 +148,9 @@ ConeZone has no server of its own. The browser talks to Supabase directly with `
 | `check_out(p_job_id)`                                                    | Check yourself out with the database's time, once, after checking in (any status)                                                                                    | Field Worker or Supervisor on the crew                 | PT403, PT404, PT409        |
 | `job_check_ins(p_job_id)`                                                | Check-in and check-out times: everyone's for Dispatchers, Admins, and the job's Supervisors; only your own for Field Workers                                         | Dispatcher, Admin, or the job's crew                   | PT404                      |
 | `my_check_ins()`                                                         | Your own times on every job you're on                                                                                                                                | Logged in                                              |                            |
+| `list_users(p_role, p_search)`                                           | Users with name, email, role, and active status (never phone or password). Both arguments are optional: one role, and part of a name or email (any case)             | Dispatcher, Admin                                      | PT403                      |
+| `set_user_role(p_user_id, p_role)`                                       | Change another user's role. Takes effect on their next request                                                                                                       | Admin                                                  | PT400, PT403, PT404, PT409 |
+| `set_user_active(p_user_id, p_is_active)`                                | Deactivate or reactivate another user. A deactivated user is logged out everywhere at once                                                                           | Admin                                                  | PT400, PT403, PT404, PT409 |
 
 ### Error codes
 
@@ -155,7 +159,7 @@ ConeZone has no server of its own. The browser talks to Supabase directly with `
 | `PT400` | Bad input (for example, no one picked, or someone who can't be assigned)                                                                                      |
 | `PT403` | Your role can't do this                                                                                                                                       |
 | `PT404` | Not found                                                                                                                                                     |
-| `PT409` | Not allowed right now: final job, invalid status change, already on the job, fully staffed, "remove crew first", already checked in or out, or not checked in |
+| `PT409` | Not allowed right now: final job, invalid status change, already on the job, fully staffed, "remove crew first", already checked in or out, not checked in, changing your own role or status, or "At least one active Admin is required" |
 | `PT422` | Check-in is closed: too early, the job has ended, or it is Cancelled or Completed                                                                             |
 | `42501` | Direct write blocked by the database's permissions                                                                                                            |
 | `23514` | A field broke a database rule (length, range, or equal start and end times)                                                                                   |
