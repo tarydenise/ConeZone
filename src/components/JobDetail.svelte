@@ -1,52 +1,101 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
   import { supabase } from '../lib/supabase.js';
-  import { requireUser } from '../lib/auth.js';
+  import { requireUser, type AuthContext } from '../lib/auth.js';
   import { can } from '../lib/permissions.js';
-  import { ROLE_LABELS } from '../lib/nav.js';
-  import { STATUS_LABELS, isFinal, allowedStatusChanges } from '../lib/jobStatus.js';
+  import { ROLE_LABELS, type Role } from '../lib/nav.js';
+  import type { AssignmentRow, CheckInTimes, CrewCheckIn, JobRecord, Person, ProfileRow } from '../lib/db.js';
+  import { crewCheckInText } from '../lib/checkIn.js';
+  import type { PostgrestError } from '@supabase/supabase-js';
+  import {
+    STATUS_LABELS,
+    isFinal,
+    allowedStatusChanges,
+    type ManualNextStatus,
+  } from '../lib/jobStatus.js';
   import { formatDate, formatTime, isOvernight } from '../lib/time.js';
   import Loading from './Loading.svelte';
   import ErrorMessage from './ErrorMessage.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import AssignDialog from './AssignDialog.svelte';
+  import JobThread from './JobThread.svelte';
+  import CheckIn from './CheckIn.svelte';
 
-  let state = $state('loading'); // 'loading' | 'notfound' | 'error' | 'loaded'
-  let job = $state(null);
-  let crew = $state([]);
-  let eligible = $state([]);
-  let role = $state('');
+  type DetailJob = Pick<
+    JobRecord,
+    'id' | 'title' | 'client_name' | 'address' | 'date' | 'start_time' | 'end_time' | 'workers_needed' | 'notes' | 'status'
+  >;
+
+  interface CrewMember {
+    id: number; // the assignment id
+    userId: string;
+    name: string;
+    role: Role | undefined;
+    isActive: boolean;
+    checkIn: CheckInTimes | undefined; // only loaded for people who may see it
+  }
+
+  // What the crew query returns: the assignment, plus the person's profile.
+  type CrewRow = Pick<AssignmentRow, 'id' | 'user_id'> & {
+    profiles: Pick<ProfileRow, 'name' | 'role' | 'is_active'> | null;
+  };
+
+  let pageState = $state<'loading' | 'notfound' | 'error' | 'loaded'>('loading');
+  let job = $state<DetailJob | null>(null);
+  let crew = $state<CrewMember[]>([]);
+  let eligible = $state<Person[]>([]);
+  // Until the profile loads, assume the least access.
+  let role = $state<Role>('field_worker');
+  let me = $state<AuthContext | null>(null);
   let statusError = $state('');
   let crewError = $state('');
+  let seesCrewCheckIns = $state(false);
   let changing = $state(false);
-  let cancelDialog = $state();
-  let deleteDialog = $state();
-  let assignDialog = $state();
+  let cancelDialog = $state<ReturnType<typeof ConfirmDialog>>();
+  let deleteDialog = $state<ReturnType<typeof ConfirmDialog>>();
+  let assignDialog = $state<ReturnType<typeof AssignDialog>>();
+
 
   // Hiding buttons is only for convenience. The database still enforces every rule.
   const office = $derived(can(role, 'job.view_any'));
   const canEdit = $derived(job !== null && can(role, 'job.edit') && !isFinal(job.status));
-  const statusOptions = $derived(job && office ? allowedStatusChanges(job.status) : []);
+  // Office roles get every allowed move. Supervisors (job.set_status_own) get the same moves
+  // except Cancel. They only ever see jobs they're on, because the database hides the rest.
+  const statusOptions = $derived(
+    !job
+      ? []
+      : office
+        ? allowedStatusChanges(job.status)
+        : can(role, 'job.set_status_own')
+          ? allowedStatusChanges(job.status).filter((s) => s !== 'cancelled')
+          : [],
+  );
   const canDelete = $derived(job !== null && can(role, 'job.delete'));
   const canManageCrew = $derived(job !== null && can(role, 'assignment.manage') && !isFinal(job.status));
   const backHref = $derived(office ? '/jobs' : '/my-jobs');
+  // My own place on the crew, if I am on it and my role checks in
+  const myCrewEntry = $derived(
+    me && can(role, 'checkin.self') ? crew.find((c) => c.userId === me?.user.id) : undefined
+  );
+  const checkedInCount = $derived(crew.filter((c) => c.checkIn?.checked_in_at).length);
 
-  const STATUS_BUTTONS = {
+  const STATUS_BUTTONS: Partial<Record<ManualNextStatus, string>> = {
     in_progress: 'Start job (In Progress)',
     completed: 'Mark Completed'
   };
 
   // quiet: refresh in place without showing Loading (used after a change)
   async function loadJob({ quiet = false } = {}) {
-    if (!quiet) state = 'loading';
+    if (!quiet) pageState = 'loading';
 
-    const me = await requireUser();
-    if (!me) return; // being sent to Login
-    role = me.profile.role;
+    const user = await requireUser();
+    if (!user) return; // being sent to Login
+    me = user;
+    role = user.profile.role;
 
     const id = new URLSearchParams(location.search).get('id');
     if (!id || !/^\d+$/.test(id)) {
-      state = 'notfound';
+      pageState = 'notfound';
       return;
     }
 
@@ -54,14 +103,14 @@
       const { data, error } = await supabase
         .from('jobs')
         .select('id, title, client_name, address, date, start_time, end_time, workers_needed, notes, status')
-        .eq('id', id)
-        .maybeSingle();
+        .eq('id', Number(id))
+        .maybeSingle<DetailJob>();
 
       if (error) throw error;
 
       // Missing, or hidden by Row Level Security (not on this crew): both look the same
       if (!data) {
-        state = 'notfound';
+        pageState = 'notfound';
         return;
       }
 
@@ -69,28 +118,38 @@
       const { data: rows, error: crewLoadError } = await supabase
         .from('assignments')
         .select('id, user_id, profiles(name, role, is_active)')
-        .eq('job_id', data.id);
+        .eq('job_id', data.id)
+        .overrideTypes<CrewRow[], { merge: false }>();
       if (crewLoadError) throw crewLoadError;
 
+      // Check-in times. The office and Supervisors see everyone's; a Field Worker gets only their own.
+      const { data: checkInRows, error: checkInError } = await supabase
+        .rpc('job_check_ins', { p_job_id: data.id })
+        .overrideTypes<CrewCheckIn[], { merge: false }>();
+      if (checkInError) throw checkInError;
+      const checkIns = new Map(checkInRows.map((c) => [c.user_id, c]));
+
       const crewList = rows
-        .map((r) => ({
+        .map((r): CrewMember => ({
           id: r.id,
           userId: r.user_id,
           name: r.profiles?.name ?? 'Unknown',
           role: r.profiles?.role,
-          isActive: r.profiles?.is_active ?? true
+          isActive: r.profiles?.is_active ?? true,
+          checkIn: checkIns.get(r.user_id)
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
 
       // People who could still be added (office roles only, and not on final jobs)
-      let people = [];
+      let people: Person[] = [];
       if (can(role, 'assignment.manage') && !isFinal(data.status)) {
         const { data: profiles, error: peopleError } = await supabase
           .from('profiles')
           .select('id, name, role')
           .eq('is_active', true)
           .in('role', ['field_worker', 'supervisor'])
-          .order('name');
+          .order('name')
+          .overrideTypes<Person[], { merge: false }>();
         if (peopleError) throw peopleError;
         const onJob = new Set(crewList.map((c) => c.userId));
         people = profiles.filter((p) => !onJob.has(p.id));
@@ -98,16 +157,18 @@
 
       job = data;
       crew = crewList;
+      seesCrewCheckIns = can(role, 'checkin.view_crew'); // Supervisors only reach this page for their own jobs
       eligible = people;
-      state = 'loaded';
+      pageState = 'loaded';
     } catch (error) {
       console.error('Could not load job:', error);
-      state = 'error';
+      pageState = 'error';
     }
   }
 
   /** Ask the database to change the status. Returns an error message, or null if it worked. */
-  async function changeStatus(status) {
+  async function changeStatus(status:ManualNextStatus): Promise<string | null> {
+    if (!job) return 'This job is not loaded yet.';
     statusError = '';
     changing = true;
     const { error } = await supabase.rpc('set_job_status', { p_job_id: job.id, p_status: status });
@@ -127,7 +188,8 @@
   }
 
   /** Delete the job. Returns an error message, or nothing if it worked (then goes to the list). */
-  async function deleteJob() {
+  async function deleteJob(): Promise<string | undefined> {
+    if (!job) return 'This job is not loaded yet.';
     const { data, error } = await supabase
       .from('jobs')
       .delete()
@@ -145,7 +207,7 @@
   }
 
   /** Turn a crew error from the database into a message. */
-  function crewMessage(error) {
+  function crewMessage(error: PostgrestError): string {
     console.error('Crew change failed:', error);
     if (error.code === 'PT403') return 'You do not have permission to change this crew.';
     if (error.code === 'PT400' || error.code === 'PT409') return `${error.message}.`; // the database's own wording
@@ -153,14 +215,15 @@
   }
 
   /** Used by the Assign dialog. Returns an error message, or null if it worked. */
-  async function assignWorkers(userIds) {
+  async function assignWorkers(userIds: string[]): Promise<string | null> {
+    if (!job) return 'This job is not loaded yet.';
     const { error } = await supabase.rpc('assign_workers', { p_job_id: job.id, p_user_ids: userIds });
     if (error) return crewMessage(error);
     await loadJob({ quiet: true }); // new count, and maybe Open -> Staffed
     return null;
   }
 
-  async function removeWorker(assignmentId) {
+  async function removeWorker(assignmentId: number): Promise<void> {
     crewError = '';
     changing = true;
     const { error } = await supabase.rpc('remove_assignment', { p_assignment_id: assignmentId });
@@ -177,17 +240,17 @@
   });
 </script>
 
-{#if state === 'loading'}
+{#if pageState === 'loading'}
   <Loading />
-{:else if state === 'notfound'}
+{:else if pageState === 'notfound'}
   <div class="card narrow">
     <h1>Not found</h1>
     <p>We could not find that job.</p>
     <a href={backHref}>Back to jobs</a>
   </div>
-{:else if state === 'error'}
+{:else if pageState === 'error'}
   <ErrorMessage message="Could not load this job." onretry={() => loadJob()} />
-{:else}
+{:else if job}
   <p><a href={backHref}>&larr; {office ? 'All jobs' : 'My jobs'}</a></p>
 
   <div class="top">
@@ -230,11 +293,11 @@
         {/each}
 
         {#if statusOptions.includes('cancelled')}
-          <button class="btn secondary" disabled={changing} onclick={() => cancelDialog.show()}>Cancel job</button>
+          <button class="btn secondary" disabled={changing} onclick={() => cancelDialog?.show()}>Cancel job</button>
         {/if}
 
         {#if canDelete}
-          <button class="btn danger" disabled={changing} onclick={() => deleteDialog.show()}>Delete</button>
+          <button class="btn danger" disabled={changing} onclick={() => deleteDialog?.show()}>Delete</button>
         {/if}
       </div>
     {/if}
@@ -242,13 +305,27 @@
     {#if statusError}<p class="error" role="alert">{statusError}</p>{/if}
   </section>
 
+  {#if myCrewEntry && me}
+    <section class="card" aria-labelledby="checkin-title">
+      <h2 id="checkin-title" class="section-title">Check in</h2>
+      {#key job.id}
+        <CheckIn jobId={job.id} jobTitle={job.title} status={job.status} myId={me.user.id}
+          times={myCrewEntry.checkIn ?? { checked_in_at: null, checked_out_at: null }} />
+      {/key}
+    </section>
+  {/if}
+
   <section class="card crew">
     <div class="crew-head">
       <h2>Crew ({crew.length} of {job.workers_needed})</h2>
       {#if canManageCrew}
-        <button class="btn" onclick={() => assignDialog.show()}>+ Assign</button>
+        <button class="btn" onclick={() => assignDialog?.show()}>+ Assign</button>
       {/if}
     </div>
+
+    {#if seesCrewCheckIns && crew.length > 0}
+      <p class="count">{checkedInCount} of {crew.length} checked in</p>
+    {/if}
 
     {#if crewError}<p class="error" role="alert">{crewError}</p>{/if}
 
@@ -259,9 +336,12 @@
         {#each crew as member (member.id)}
           <li>
             <span>
-              {member.name}{#if !member.isActive} (inactive){/if}
-              <small>{ROLE_LABELS[member.role] ?? ''}</small>
+              {member.name}{member.isActive ? '' : ' (inactive)'}
+              <small>{member.role ? ROLE_LABELS[member.role] : ''}</small>
             </span>
+            {#if seesCrewCheckIns}
+              <span class="check-status" class:in={member.checkIn?.checked_in_at}>{crewCheckInText(member.checkIn)}</span>
+            {/if}
             {#if canManageCrew}
               <button class="btn secondary" disabled={changing} aria-label="Remove {member.name}"
                 onclick={() => removeWorker(member.id)}>Remove</button>
@@ -271,6 +351,13 @@
       </ul>
     {/if}
   </section>
+
+  {#if me}
+    <!-- Keyed by job, so the thread reloads only if a different job is opened -->
+    {#key job.id}
+      <JobThread jobId={job.id} {me} />
+    {/key}
+  {/if}
 
   <ConfirmDialog
     bind:this={cancelDialog}
@@ -312,6 +399,10 @@
   .crew li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-top: 1px solid var(--separator); }
   .crew small { display: block; color: var(--subtle); }
   .empty { color: var(--subtle); }
+  .section-title { margin: 0 0 12px; font-size: 18px; }
+  .count { margin: 8px 0 0; color: var(--muted); }
+  .check-status { margin-left: auto; font-size: 14px; color: var(--subtle); text-align: right; }
+  .check-status.in { color: var(--ink); font-weight: 700; }
 
   @media (min-width: 600px) {
     dl { grid-template-columns: 160px 1fr; }

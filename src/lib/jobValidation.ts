@@ -27,6 +27,9 @@ export interface SupabaseErrorLike {
   message?: string;
 }
 
+/** What a job form's save function returns: an error to show, or nothing if it worked. */
+export type SaveResult = { error: string } | undefined;
+
 /** Today's date as "YYYY-MM-DD" in local time (toISOString would use UTC). */
 export function todayLocal(): string {
   const d = new Date();

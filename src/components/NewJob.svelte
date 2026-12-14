@@ -1,21 +1,21 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
   import { supabase } from '../lib/supabase.js';
   import { requireAction } from '../lib/auth.js';
-  import { emptyJob, toJobRow, friendlyJobError } from '../lib/jobValidation.js';
+  import { emptyJob, toJobRow, friendlyJobError, type JobFormValues, type SaveResult } from '../lib/jobValidation.js';
   import JobForm from './JobForm.svelte';
   import Loading from './Loading.svelte';
   import AccessDenied from './AccessDenied.svelte';
 
-  let state = $state('loading'); // 'loading' | 'denied' | 'ready'
+  let pageState = $state<'loading' | 'denied' | 'ready'>('loading');
 
   onMount(async () => {
     const access = await requireAction('job.create');
     if (!access) return; // being sent to Login
-    state = access.allowed ? 'ready' : 'denied';
+    pageState = access.allowed ? 'ready' : 'denied';
   });
 
-  async function saveJob(values) {
+  async function saveJob(values: JobFormValues): Promise<SaveResult> {
     const { data, error } = await supabase
       .from('jobs')
       .insert(toJobRow(values)) // status and created_by come from the database defaults
@@ -27,9 +27,9 @@
   }
 </script>
 
-{#if state === 'loading'}
+{#if pageState === 'loading'}
   <Loading />
-{:else if state === 'denied'}
+{:else if pageState === 'denied'}
   <AccessDenied />
 {:else}
   <h1>New job</h1>
