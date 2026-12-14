@@ -36,7 +36,7 @@
 </dialog>
 
 <style>
-  dialog { max-width: 420px; width: calc(100% - 32px); padding: 20px; border: 1.5px solid var(--ink); border-radius: 8px; }
+  dialog { max-width: 420px; width: calc(100% - 32px); padding: 20px; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--surface); color: var(--ink); }
   dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
   h2 { margin: 0 0 8px; }
   .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }

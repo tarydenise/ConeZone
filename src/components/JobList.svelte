@@ -121,7 +121,7 @@
     .scroll {
         max-width: 100%;
         overflow-x: auto;
-        background: #fff;
+        background: var(--surface);
         border: 1.5px solid var(--line);
         border-radius: 6px;
     }
@@ -135,17 +135,17 @@
     td {
         padding: 12px;
         text-align: left;
-        border-bottom: 1px solid #e3e3e0;
+        border-bottom: 1px solid var(--separator);
         vertical-align: top;
     }
     th {
-        background: #f7f7f5;
+        background: var(--surface-muted);
         font-size: 12px;
         text-transform: uppercase;
         letter-spacing: 0.04em;
     }
     small {
         display: block;
-        color: #666;
+        color: var(--subtle);
     }
 </style>

@@ -96,7 +96,7 @@
   h1 { margin: 8px 0; }
   h2 { font-size: 16px; margin: 20px 0 8px; }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-  .job { display: flex; flex-direction: column; gap: 4px; min-height: 44px; padding: 14px 16px; background: #fff; border: 1.5px solid var(--line); border-radius: 6px; color: var(--ink); text-decoration: none; }
-  .when { font-size: 13px; color: #555; }
+  .job { display: flex; flex-direction: column; gap: 4px; min-height: 44px; padding: 14px 16px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 6px; color: var(--ink); text-decoration: none; }
+  .when { font-size: 13px; color: var(--muted); }
   .badge { align-self: flex-start; margin-top: 4px; }
 </style>

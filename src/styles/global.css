@@ -2,6 +2,42 @@
     --ink: #1f1f1f;
     --line: #b8b8b8;
     --bg: #f2f2ef;
+    --surface: #fff;
+    --surface-muted: #f7f7f5;
+    --muted: #555;
+    --subtle: #666;
+    --separator: #e3e3e0;
+    --danger: #a40000;
+    --on-danger: #fff;
+    --staffed: #dff3e3;
+    --in-progress: #fff1c2;
+    --completed: #e3e3e0;
+    --cancelled: #fadada;
+    --header-bg: #1f1f1f;
+    --header-fg: #fff;
+    --on-ink: #fff;
+    color-scheme: light;
+}
+
+html[data-theme='dark'] {
+    --ink: #f2f2ef;
+    --line: #656565;
+    --bg: #171717;
+    --surface: #242424;
+    --surface-muted: #303030;
+    --muted: #c4c4c4;
+    --subtle: #b8b8b8;
+    --separator: #454545;
+    --danger: #ff8c8c;
+    --on-danger: #1f1f1f;
+    --staffed: #1d4727;
+    --in-progress: #4b3b0a;
+    --completed: #3b3b3b;
+    --cancelled: #4a2222;
+    --header-bg: #0b0b0b;
+    --header-fg: #f2f2ef;
+    --on-ink: #171717;
+    color-scheme: dark;
 }
 
 body {
@@ -22,7 +58,7 @@ input:focus-visible {
     max-width: 380px;
     margin: 48px auto;
     padding: 32px;
-    background: #fff;
+    background: var(--surface);
     border: 1.5px solid var(--line);
     border-radius: 6px;
     display: flex;
@@ -49,7 +85,7 @@ input:focus-visible {
 }
 
 .auth-card input[aria-invalid='true'] {
-    border-color: #a40000;
+    border-color: var(--danger);
 }
 
 .btn {
@@ -61,7 +97,7 @@ input:focus-visible {
     border: 1.5px solid var(--ink);
     border-radius: 6px;
     background: var(--ink);
-    color: #fff;
+    color: var(--on-ink);
     font: inherit;
     font-weight: 600;
     text-decoration: none;
@@ -73,19 +109,19 @@ input:focus-visible {
 }
 
 .error {
-    color: #a40000;
+    color: var(--danger);
     font-size: 13px;
     margin: 0;
 }
 
 .btn.secondary {
-    background: #fff;
+    background: var(--surface);
     color: var(--ink);
     border-color: var(--line);
 }
 
 .card {
-    background: #fff;
+    background: var(--surface);
     border: 1.5px solid var(--line);
     border-radius: 6px;
     padding: 20px;
@@ -96,7 +132,7 @@ input:focus-visible {
     left: -9999px;
     top: 8px;
     z-index: 50;
-    background: #fff;
+    background: var(--surface);
     padding: 12px 16px;
     border: 2px solid var(--ink);
 }
@@ -124,29 +160,30 @@ input:focus-visible {
 }
 
 .badge.open {
-    background: #fff;
+    background: var(--surface);
 }
 
 .badge.staffed {
-    background: #dff3e3;
+    background: var(--staffed);
 }
 
 .badge.in_progress {
-    background: #fff1c2;
+    background: var(--in-progress);
 }
 
 .badge.completed {
-    background: #e3e3e0;
+    background: var(--completed);
 }
 
 .badge.cancelled {
-    background: #fadada;
+    background: var(--cancelled);
     text-decoration: line-through;
 }
 
 .btn.danger {
-    background: #a40000;
-    border-color: #a40000;
+    background: var(--danger);
+    border-color: var(--danger);
+    color: var(--on-danger);
 }
 
 @media (min-width: 768px) {

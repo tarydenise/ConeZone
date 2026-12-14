@@ -26,13 +26,14 @@ Without a shared layout, every page would build its own header, navigation, and 
 
 - One layout (header, navigation, content area) for all logged-in pages.
 - Navigation that shows the right items for each role and fits phone, tablet, and desktop.
+- A user-selectable dark mode in the shared navigation.
 - Reusable loading, empty, and error displays so later pages stay consistent.
 - Access denied and page-not-found screens.
 - Pages work without horizontal scrolling at 375 px width.
 
 ## 3. Non-Goals
 
-- A logo, brand design, or dark mode.
+- A logo or brand design.
 - Notification bell or unread badges (additional features).
 - Offline support and installable app behavior.
 - Translations.
@@ -89,7 +90,7 @@ Without a shared layout, every page would build its own header, navigation, and 
 
 ## 8. Data Model
 
-N/A. This feature stores no data. It reads the current user (name and role) from F1.
+No server data. The feature reads the current user (name and role) from F1 and stores the selected theme in browser local storage.
 
 ## 9. API Surface
 
@@ -98,7 +99,7 @@ N/A. This feature stores no data. It reads the current user (name and role) from
 
 ## 10. UI / UX
 
-**Pages and components:** layout wrapper; top navigation (desktop); bottom tab bar (phone, workers); menu button and drawer (phone, Dispatcher and Admin); loading, empty, and error displays; access denied page; not-found page. Wireframes: ConeZone Wireframes, Job Board (desktop top bar) and My Jobs (bottom tab bar).
+**Pages and components:** layout wrapper; top navigation (desktop); bottom tab bar (phone, workers); menu button and drawer (phone, Dispatcher and Admin); dark mode toggle; loading, empty, and error displays; access denied page; not-found page. Wireframes: ConeZone Wireframes, Job Board (desktop top bar) and My Jobs (bottom tab bar).
 
 **Key flows**
 
@@ -182,6 +183,7 @@ N/A. No AI or machine learning in this feature.
 | AC-8 | Open an unknown address; expect not-found screen with home link | E2E |
 | AC-9 | Tab from page top; expect skip link first and visible focus | Accessibility |
 | AC-10 | Inspect navigation on Announcements; expect current-page marking | Accessibility |
+| AC-11 | Toggle dark mode and navigate to another app page; expect the selected theme | E2E |
 
 ## 17. Documentation & Training
 
