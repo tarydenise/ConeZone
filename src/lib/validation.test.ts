@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeEmail, validateSignup, safeRedirectPath } from './validation.js';
+import {
+  normalizeEmail,
+  safeRedirectPath,
+  validatePasswordReset,
+  validateRecoveryEmail,
+  validateSignup
+} from './validation.js';
 
 describe('validateSignup', () => {
   it('accepts valid input', () => {
@@ -19,6 +25,20 @@ describe('validateSignup', () => {
 describe('normalizeEmail', () => {
   it('trims and lowercases', () => {
     expect(normalizeEmail('  Jo@Example.com ')).toBe('jo@example.com');
+  });
+});
+
+describe('password recovery validation', () => {
+  it('rejects invalid recovery emails', () => {
+    expect(validateRecoveryEmail('not-an-email')).toBeDefined();
+  });
+
+  it('requires an eight-character password and matching confirmation', () => {
+    expect(validatePasswordReset({ password: 'short', confirmPassword: 'short' }).password).toBeDefined();
+    expect(validatePasswordReset({ password: 'Password123', confirmPassword: 'different' }).confirmPassword).toBe(
+      'Passwords do not match.'
+    );
+    expect(validatePasswordReset({ password: 'Password123', confirmPassword: 'Password123' })).toEqual({});
   });
 });
 

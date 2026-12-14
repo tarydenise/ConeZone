@@ -93,6 +93,7 @@
     </form>
 
     <p>No account? <a href="/signup">Sign up</a></p>
+    <p><a href="/forgot-password">Forgot password?</a></p>
 </main>
 
 <style>
