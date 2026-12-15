@@ -133,12 +133,14 @@ Full reference, with examples and every error case: [docs/api.md](docs/api.md).
 | `/my-jobs`            | Your upcoming jobs, with Check in on today's                            | Logged in                                       |
 | `/announcements`      | Company announcements; Dispatchers and Admins also post and delete them | Logged in                                       |
 | `/users`              | Find users, change roles, deactivate and reactivate                     | Admin                                           |
+| `/profile`            | Edit your name, phone, certifications, and password                     | Logged in                                       |
 
 ### Tables
 
 | Table           | Read                                                                                                                | Write                                                                                                                                                                                       |
 | --------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `profiles`    | Your own; Dispatchers and Admins see everyone; crew members see each other                                          | Only through `set_user_role` and `set_user_active` (Admins)                                                                                                                                             |
+| `profiles`    | Your own; Dispatchers and Admins see everyone; crew members see each other                                          | Users update their own name; `set_user_role` and `set_user_active` are Admin-only                                                                                                                                            |
+| `profile_details` | Your own private phone and certifications                                                                             | Only through `update_my_profile`                                                                                                                                                              |
 | `jobs`        | Dispatchers and Admins see all; crew members see their jobs                                                         | Dispatchers and Admins create, edit details, and delete. `status` can't be written directly.                                                                                              |
 | `assignments` | Dispatchers and Admins see all; crew members see their jobs' crews. Check-in times only through the functions below | Only through the functions below                                                                                                                                                            |
 | `messages`    | Announcements (no job): everyone. Job messages: Dispatchers, Admins, and the job's crew                             | Announcements: Dispatchers and Admins post and delete. Job messages: the same people post; authors edit the text and delete; Admins delete any. The database fills in the author and times. |
@@ -149,6 +151,7 @@ Full reference, with examples and every error case: [docs/api.md](docs/api.md).
 
 | Function                                                                   | Purpose                                                                                                                                                              | Who                                                    | Errors                     |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------- |
+| `update_my_profile(p_name, p_phone, p_certifications)` | Atomically update your own public name and private details | Logged in | Invalid fields are rejected |
 | `set_job_status(p_job_id, p_status)`                                     | Change status to `in_progress`, `completed`, or `cancelled`                                                                                                    | Dispatcher, Admin; Supervisor on own jobs (not cancel) | PT403, PT404, PT409        |
 | `assign_workers(p_job_id, p_user_ids)`                                   | Add workers to a job and update Open/Staffed                                                                                                                         | Dispatcher, Admin                                      | PT400, PT403, PT404, PT409 |
 | `remove_assignment(p_assignment_id)`                                     | Remove a worker and update Open/Staffed                                                                                                                              | Dispatcher, Admin                                      | PT403, PT404, PT409        |
@@ -182,7 +185,7 @@ A job you aren't allowed to see returns no row, so it looks exactly like a job t
 - Job dates and times are entered and shown as plain local times, and assume everyone is in the company's time zone (Mountain). Check-in times are shown in Mountain time, and the database checks the check-in window in Mountain time.
 - The job supervisor flag and Supervisor status changes are not built, so only Dispatchers and Admins change status.
 - Roles and deactivation are managed in the Supabase dashboard. There is no admin screen.
-- Profile, and search and filters, are planned in the feature plans but not built.
+- Search and filters are built on the job board.
 - A worker who forgets to check out stays checked in; nobody can correct check-in times from the app.
 - Messages, announcements, and check-ins appear when a page loads; there are no live updates.
 - There is no password reset, and email confirmation is turned off for the prototype.
@@ -200,10 +203,10 @@ The full MVP list is in [docs/feature-inventory.md](docs/feature-inventory.md). 
 | F2  | [RBAC enforcement](docs/plans/F2-rbac-enforcement.md)                               | Planned |
 | F3  | [Admin user management](docs/plans/F3-admin-user-management.md)                     | Planned |
 | F4  | [App shell and responsive navigation](docs/plans/F4-app-shell-responsive-nav.md)    | Planned |
-| F5  | [Profile management](docs/plans/F5-profile-management.md)                           | Planned |
+| F5  | [Profile management](docs/plans/F5-profile-management.md)                           | Built |
 | F6  | [Job CRUD and status](docs/plans/F6-job-crud.md)                                    | Planned |
 | F7  | [Job assignments, staffing, and My Jobs](docs/plans/F7-job-assignments-staffing.md) | Planned |
-| F8  | [Job board search and filters](docs/plans/F8-job-board-search-filters.md)           | Planned |
+| F8  | [Job board search and filters](docs/plans/F8-job-board-search-filters.md)           | Built |
 | F9  | [Job message threads](docs/plans/F9-job-message-threads.md)                         | Built   |
 | F10 | [Check-in and check-out](docs/plans/F10-check-in-out.md)                            | Built   |
 | F11 | [Announcements](docs/plans/F11-announcements.md)                                    | Built   |

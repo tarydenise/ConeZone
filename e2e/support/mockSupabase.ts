@@ -22,6 +22,8 @@ export interface MockUser {
   name: string;
   role: Role;
   is_active: boolean;
+  phone?: string;
+  certifications?: string;
 }
 
 export interface MockJob {
@@ -76,6 +78,9 @@ interface UserArgs {
 }
 
 interface PageArgs extends UserArgs {
+  p_name?: string;
+  p_phone?: string;
+  p_certifications?: string;
   p_job_id?: number;
   p_before_created_at?: string;
   p_before_id?: number;
@@ -193,6 +198,18 @@ function equalsFilter(url: URL, column: string): string | null {
   return value?.startsWith('eq.') ? value.slice(3) : null;
 }
 
+function searchTerms(url: URL): string[] {
+  const expression = url.searchParams.get('or');
+  if (!expression) return [];
+  return expression.split(',').flatMap((filter) => {
+    const marker = '.ilike.';
+    const markerIndex = filter.indexOf(marker);
+    if (markerIndex < 0) return [];
+    const pattern = filter.slice(markerIndex + marker.length).replace(/^"/, '').replace(/"$/, '');
+    return [pattern.slice(1, -1).toLowerCase()];
+  });
+}
+
 /** Newest first, as the list functions return them. */
 function newestFirst(a: MockMessage, b: MockMessage): number {
   return Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id;
@@ -287,6 +304,13 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
     // ---------- Database functions ----------
     if (isRpc) {
       const args: PageArgs = request.postDataJSON() ?? {};
+      if (table === 'update_my_profile') {
+        if (!me) return refuse(403, 'PT403', 'Log in to update your profile');
+        me.name = typeof args.p_name === 'string' ? args.p_name : me.name;
+        me.phone = typeof args.p_phone === 'string' ? args.p_phone : me.phone;
+        me.certifications = typeof args.p_certifications === 'string' ? args.p_certifications : me.certifications;
+        return route.fulfill({ json: null });
+      }
       if (table === 'list_announcements') {
         if (!me) return refuse(403, 'PT403', 'Log in to see announcements');
         const rows = pageOf(messages.filter((m) => m.job_id === null), args).map((m) => {
@@ -497,14 +521,52 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
         .filter((u) => (id === null || u.id === id) && (active === null || String(u.is_active) === active)
           && (roles === null || roles.includes(u.role)))
         .map(({ id: userId, name, role, is_active }) => ({ id: userId, name, role, is_active }));
+    } else if (table === 'profile_details') {
+      const id = equalsFilter(url, 'user_id');
+      const person = users.find((u) => u.id === id && u.id === me?.id);
+      rows = person ? [{ user_id: person.id, phone: person.phone ?? '', certifications: person.certifications ?? '' }] : [];
     } else if (table === 'jobs') {
       const id = equalsFilter(url, 'id');
+      const date = equalsFilter(url, 'date');
+      const status = equalsFilter(url, 'status');
+      const terms = searchTerms(url);
       rows = jobs
         .filter((job) => (id === null || job.id === Number(id)) && canSeeJob(me, job.id))
+        .filter((job) => date === null || job.date === date)
+        .filter((job) => status === null || job.status === status)
+        .filter((job) => terms.length === 0 || terms.some((term) =>
+          [job.title, job.client_name ?? '', job.address].some((value) => value.toLowerCase().includes(term))))
+        .sort((a, b) => `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`))
         .map((job) => ({
           ...job,
-          assignments: [{ count: assignments.filter((a) => a.job_id === job.id).length }]
+          assignments: assignments
+            .filter((assignment) => assignment.job_id === job.id)
+            .map((assignment) => ({ id: assignment.id ?? 0 }))
         }));
+      const total = rows.length;
+      const range = request.headers().range?.match(/^(\d+)-(\d+)$/);
+      const offset = Number(url.searchParams.get('offset') ?? range?.[1] ?? 0);
+      const limitValue = url.searchParams.get('limit');
+      const limit = limitValue === null
+        ? (range ? Number(range[2]) - offset + 1 : total)
+        : Number(limitValue);
+      if (request.method() !== 'HEAD') {
+        rows = rows.slice(offset, offset + limit);
+      }
+      const contentRange = request.method() === 'HEAD'
+        ? `0-${Math.max(total - 1, 0)}/${total}`
+        : rows.length
+          ? `${offset}-${offset + rows.length - 1}/${total}`
+          : `*/${total}`;
+      await route.fulfill({
+        status: 200,
+        headers: {
+          'content-range': contentRange,
+          'access-control-expose-headers': 'content-range'
+        },
+        body: request.method() === 'HEAD' ? '' : JSON.stringify(rows)
+      });
+      return;
     } else if (table === 'assignments') {
       const userId = equalsFilter(url, 'user_id');
       const jobId = equalsFilter(url, 'job_id');

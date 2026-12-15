@@ -10,7 +10,7 @@
 | **Section** | Users and Authentication |
 | **Severity** | MINOR |
 | **Markets** | N/A. One company, English only. |
-| **Status (today)** | MISSING |
+| **Status (today)** | IMPLEMENTED (static page + Supabase) |
 | **Estimated effort** | S (1w) |
 | **Owner (proposed)** | TBD once teams are formed |
 | **Depends on** | F1, F4 |
@@ -50,7 +50,7 @@ Accounts store a name, phone number, and certifications, but users cannot update
 
 - **FR-1.** The system MUST show the logged-in user's name, email (read-only), phone, certifications, and role (read-only).
 - **FR-2.** The system MUST let a user update name (required, 1 to 100 characters), phone (optional, up to 20 characters of digits, spaces, plus, dashes, and parentheses), and certifications (optional, up to 500 characters).
-- **FR-3.** The system MUST reject any attempt to change email, role, or active status through the profile route, with a 400 response.
+- **FR-3.** The system MUST prevent a user from changing email, role, or active status through profile management.
 - **FR-4.** The system MUST let a user change their password by entering the current password, a new password of at least 8 characters, and a confirmation that matches.
 - **FR-5.** The system MUST reject a password change if the current password is wrong or the new password equals the current one.
 - **FR-6.** The system MUST keep the user logged in after a successful password change.
@@ -80,43 +80,24 @@ Accounts store a name, phone number, and certifications, but users cannot update
 - **AC-2.** *Given* the Profile form, *when* the user changes name, phone, and certifications and saves, *then* a confirmation appears and a reload shows the new values.
 - **AC-3.** *Given* an empty name, *when* the user saves, *then* the save is rejected with a message on the name field and nothing changes.
 - **AC-4.** *Given* a phone number with letters, *when* the user saves, *then* it is rejected with a message on the phone field.
-- **AC-5.** *Given* a request that includes `role` or `email`, *when* it is sent to the profile route, *then* the response is 400 and the stored role and email are unchanged.
+- **AC-5.** *Given* a profile update, *when* it is submitted, *then* only name, phone, and certifications can change; email, role, and active status remain unchanged.
 - **AC-6.** *Given* the correct current password and a valid new password, *when* the user changes it, *then* the change succeeds, the user stays logged in, and the new password works on the next login.
 - **AC-7.** *Given* a wrong current password, *when* the user changes it, *then* it is rejected with "Current password is incorrect" and the password is unchanged.
 - **AC-8.** *Given* a new password of 7 characters or one that matches the current password, *when* submitted, *then* it is rejected with a message explaining why.
-- **AC-9.** *Given* a user logged out, *when* any profile route is called, *then* the response is 401.
+- **AC-9.** *Given* a user logged out, *when* they open Profile, *then* they are redirected to Login.
 - **AC-10.** *Given* two users, *when* the first saves a profile, *then* the second user's record is unchanged.
 
 ## 8. Data Model
 
-- **New tables or columns:** none. Uses `User.name`, `phone`, `certifications` (F1).
-- **Indexes and constraints:** length limits from FR-2 enforced on save.
-- **Migration:** none. **Backfill:** none (phone and certifications are already nullable).
+- **New tables:** `profile_details` stores phone and certifications separately from the profiles table because office and crew policies can read other users' profile rows.
+- **Indexes and constraints:** checks enforce the length and allowed phone-character rules. An own-user-only RPC validates and atomically updates the profile and private details.
+- **Migration:** fresh projects get the schema from `supabase/schema.sql`; existing projects apply `supabase/migrations/202612130001_profile_management.sql`. Existing users receive empty optional fields when they first save.
 
 ## 9. API Surface
 
-Paths are illustrative and may change during implementation.
+The project is static-only and has no API routes. The browser reads the authenticated user's `profiles` and `profile_details` rows through Supabase. Profile edits use `supabase.rpc('update_my_profile', ...)`; this function accepts no user id and updates only the current user's name and private details. Email changes are not part of this flow, and database column privileges prevent changing role or active status. Password changes use Supabase Auth: the current password is verified with `signInWithPassword` before `updateUser`.
 
-| Method | Path | Purpose | Allowed |
-|---|---|---|---|
-| GET | `/api/users/me` | Read own profile (from F1) | Logged-in user |
-| PUT | `/api/users/me` | Update name, phone, certifications | Logged-in user |
-| PUT | `/api/users/me/password` | Change password | Logged-in user |
-
-```
-PUT /api/users/me
-  body: { name, phone?, certifications? }
-  200: { user: { id, name, email, phone, certifications, role } }
-  400: { errors: [{ field, message }] }   (also for role, email, or is_active sent)
-
-PUT /api/users/me/password
-  body: { current_password, new_password }
-  200: {}
-  400: { errors: [{ field, message }] }
-  403: { message: "Current password is incorrect" }
-```
-
-**Rate limits:** N/A. **Real-time:** N/A. **Documentation:** add routes to the README API section.
+**Rate limits:** Supabase Auth defaults. **Real-time:** N/A. **Documentation:** describe the page and RPC in the README.
 
 ## 10. UI / UX
 
@@ -186,11 +167,11 @@ N/A. No AI or machine learning in this feature.
 | AC-2 | Edit and save; reload; expect new values and confirmation | E2E |
 | AC-3 | Save with empty name; expect field error and no change | Integration |
 | AC-4 | Save phone "abc"; expect field error | Integration |
-| AC-5 | Send `role` and `email` to the profile route; expect 400 and unchanged values | Security |
+| AC-5 | Attempt to change protected profile values; expect only allowed fields to change | Security |
 | AC-6 | Change password correctly; expect success, still logged in, new password works | E2E |
 | AC-7 | Change password with wrong current password; expect 403 and no change | Integration |
 | AC-8 | Submit a 7-character and a repeated password; expect 400 for each | Integration |
-| AC-9 | Call profile routes with no session; expect 401 | Integration |
+| AC-9 | Open Profile without a session; expect redirect to Login | E2E |
 | AC-10 | Save as user A; read user B; expect B unchanged | Integration |
 
 ## 17. Documentation & Training

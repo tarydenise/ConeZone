@@ -10,7 +10,7 @@
 | **Section** | Jobs and Crew |
 | **Severity** | MAJOR |
 | **Markets** | N/A. One company, English only. |
-| **Status (today)** | MISSING |
+| **Status (today)** | IMPLEMENTED (Supabase query + Svelte board); production RLS, performance, and accessibility audits remain to be verified |
 | **Estimated effort** | S (1w) |
 | **Owner (proposed)** | TBD once teams are formed |
 | **Depends on** | F6, F7 |
@@ -95,20 +95,18 @@ F6 lists every job in one plain table. As jobs pile up, Dispatchers cannot find 
 
 ## 9. API Surface
 
-Paths are illustrative and may change during implementation.
+This project is static-only and has no API routes. The `/jobs` Svelte island sends these query parameters to Supabase through the browser client:
 
-| Method | Path | Purpose | Allowed |
-|---|---|---|---|
-| GET | `/api/jobs` | Filtered job list (changed from F6) | Any logged-in user, filtered by role (FR-4) |
+| Parameter | Meaning |
+|---|---|
+| `search` | Partial, case-insensitive match against title, client name, or address |
+| `date` | One calendar day (`YYYY-MM-DD`) |
+| `status` | One status from the five job statuses |
+| `page` | One-based page number; 25 rows per page |
 
-```
-GET /api/jobs?search=main&date=2026-10-24&status=open&page=1
-  200: { items: [{ id, title, date, start_time, end_time, workers_needed,
-                   staffed_count, status }], total, page, page_size: 25 }
-  400: invalid date or status value
-```
+The browser keeps these parameters in the page URL. Supabase Row Level Security restricts rows before filters and counts are applied: office users see all jobs; Field Workers and Supervisors see assigned jobs only. Search, date, and status are combined in one query, sorted by date then start time, and the total filtered count is returned for pagination.
 
-**Rate limits:** N/A. **Real-time:** N/A (live updates are an additional feature). **Documentation:** document the query parameters in the README API section.
+**Rate limits:** Supabase defaults. **Real-time:** N/A (live updates are an additional feature). **Documentation:** query parameters are listed in the README.
 
 ## 10. UI / UX
 
@@ -176,17 +174,17 @@ N/A. No AI or machine learning in this feature.
 
 | AC | Test case | Level |
 |---|---|---|
-| AC-1 | Seed two jobs; search "main st"; expect one result | Integration |
-| AC-2 | Search "123 main"; expect the address match | Integration |
-| AC-3 | Filter date and status together; expect only the intersection | Integration |
-| AC-4 | Create jobs out of order; expect date then start time order | Integration |
-| AC-5 | As assigned Field Worker call list; expect only own job including past | Integration |
-| AC-6 | Render an Open job with 3 of 4 assigned; expect "3 / 4" and "Needs 1 more" | E2E |
-| AC-7 | Cancel a job; expect it listed with Cancelled label | E2E |
+| AC-1 | Seed two jobs; search "main st"; expect one result | E2E |
+| AC-2 | Search "123 main"; expect the address match | E2E |
+| AC-3 | Filter date and status together; expect only the intersection | E2E |
+| AC-4 | Create jobs out of order; expect date then start time order | E2E |
+| AC-5 | As assigned Field Worker open the board; expect only own jobs including past | E2E |
+| AC-6 | Render an Open job with 1 of 4 assigned; expect "1 / 4" and "Needs 3 more" | E2E |
+| AC-7 | Include a Cancelled job; expect it listed with Cancelled label | E2E |
 | AC-8 | Search for nonsense; expect empty state and working Clear filters | E2E |
 | AC-9 | Apply filters then reload; expect same filters and results | E2E |
-| AC-10 | Seed 40 jobs; expect 25 then next page shows 15 | Integration |
-| AC-11 | As Supervisor send extra filters or job ids; expect only own jobs | Security |
+| AC-10 | Seed 40 jobs; expect 25 then next page shows the remaining 15 | E2E |
+| AC-11 | As a Field Worker access the board; expect RLS-limited assigned jobs | E2E mock; database policy |
 
 ## 17. Documentation & Training
 

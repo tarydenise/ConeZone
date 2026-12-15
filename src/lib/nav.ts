@@ -24,6 +24,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'My Jobs', href: '/my-jobs', action: 'job.view_own', hideIf: 'job.view_any' },
   { label: 'Jobs', href: '/jobs', action: 'job.view_any' },
+  { label: 'Profile', href: '/profile', action: 'job.view_own' },
   { label: 'Announcements', href: '/announcements', action: 'announcement.view' },
   { label: 'Users', href: '/users', action: 'user.manage' },
 ];

@@ -191,6 +191,32 @@ export type Database = {
         }
         Relationships: []
       }
+      profile_details: {
+        Row: {
+          certifications: string | null
+          phone: string | null
+          user_id: string
+        }
+        Insert: {
+          certifications?: string | null
+          phone?: string | null
+          user_id: string
+        }
+        Update: {
+          certifications?: string | null
+          phone?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profile_details_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -280,6 +306,10 @@ export type Database = {
         }[]
       }
       my_role: { Args: Record<PropertyKey, never>; Returns: string }
+      update_my_profile: {
+        Args: { p_certifications: string; p_name: string; p_phone: string }
+        Returns: undefined
+      }
       remove_assignment: {
         Args: { p_assignment_id: number }
         Returns: undefined
