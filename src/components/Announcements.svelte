@@ -227,20 +227,20 @@
     min-height: 88px;
     padding: 10px 12px;
     border: 1.5px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     font: inherit;
     resize: vertical;
   }
-  textarea:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
-  textarea[aria-invalid='true'] { border-color: #a40000; }
+  textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  textarea[aria-invalid='true'] { border-color: var(--danger); }
   .post-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .hint { margin: 0; font-size: 13px; color: #555; }
-  .over { color: #a40000; font-weight: 700; }
+  .hint { margin: 0; font-size: 13px; color: var(--muted); }
+  .over { color: var(--danger); font-weight: 700; }
 
   .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
   .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .who { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
-  time { font-size: 14px; color: #555; }
+  time { font-size: 14px; color: var(--muted); }
   .body { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .more { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 16px; }
 

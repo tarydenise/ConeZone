@@ -4,6 +4,8 @@ import type { Page, Route } from '@playwright/test';
 // database or real accounts. It answers the same URLs supabase-js calls:
 //   POST /auth/v1/token   (log in)
 //   POST /auth/v1/logout  (log out)
+//   POST /auth/v1/recover (send a password reset email; records who asked in data.resetEmails)
+//   GET, PUT /auth/v1/user (read the user from a reset link; change the password)
 //   GET  /rest/v1/<table> (profiles, jobs, assignments, messages)
 //   POST, PATCH, DELETE /rest/v1/messages
 //   POST /rest/v1/rpc/list_announcements and /rest/v1/rpc/list_job_messages
@@ -63,6 +65,8 @@ export interface MockData {
   jobs?: MockJob[];
   assignments?: MockAssignment[];
   messages?: MockMessage[];
+  /** Filled in by the mock: each address a reset email was asked for. */
+  resetEmails?: string[];
 }
 
 interface Credentials {
@@ -179,6 +183,20 @@ function sessionFor(user: MockUser): Record<string, unknown> {
   };
 }
 
+/** The address a password reset email links to, as Supabase builds it, for this user. */
+export function recoveryLink(user: MockUser): string {
+  const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+  const params = new URLSearchParams({
+    access_token: fakeAccessToken(user, expiresAt),
+    expires_at: String(expiresAt),
+    expires_in: '3600',
+    refresh_token: `refresh-${user.id}`,
+    token_type: 'bearer',
+    type: 'recovery'
+  });
+  return `/reset-password#${params.toString()}`;
+}
+
 /** Who is asking: read from the access token's payload (the "sub" claim). */
 function userIdFrom(route: Route): string | null {
   const auth = route.request().headers()['authorization'] ?? '';
@@ -282,6 +300,34 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
 
     if (path.endsWith('/logout')) {
       await route.fulfill({ status: 204 });
+      return;
+    }
+
+    if (path.endsWith('/recover')) {
+      const body: { email?: string } = route.request().postDataJSON() ?? {};
+      if (body.email) data.resetEmails?.push(body.email);
+      await route.fulfill({ json: {} }); // the same answer whether or not the account exists
+      return;
+    }
+
+    if (path.endsWith('/user')) {
+      const user = users.find((u) => u.id === userIdFrom(route));
+      if (!user) {
+        await route.fulfill({ status: 401, json: { code: 401, error_code: 'bad_jwt', msg: 'Invalid token' } });
+        return;
+      }
+      if (route.request().method() === 'PUT') {
+        const body: { password?: string } = route.request().postDataJSON() ?? {};
+        if (body.password === user.password) {
+          await route.fulfill({
+            status: 422,
+            json: { code: 422, error_code: 'same_password', msg: 'New password should be different from the old password.' }
+          });
+          return;
+        }
+        if (body.password) user.password = body.password;
+      }
+      await route.fulfill({ json: sessionFor(user).user });
       return;
     }
 

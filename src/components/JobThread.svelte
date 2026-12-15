@@ -268,12 +268,12 @@
 <style>
   .thread { max-width: 640px; margin-bottom: 16px; }
   h2 { margin: 0 0 8px; font-size: 18px; }
-  .empty { color: #666; }
+  .empty { color: var(--muted); }
   .earlier { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 8px 0; }
   .messages { list-style: none; margin: 0; padding: 0; }
-  .messages li { padding: 12px 0; border-top: 1px solid #e3e3e0; }
+  .messages li { padding: 12px 0; border-top: 1px solid var(--line-soft); }
   .who { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
-  .who small, time { font-size: 13px; color: #555; }
+  .who small, time { font-size: 13px; color: var(--muted); }
   .edited { font-style: italic; }
   .body { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
@@ -289,20 +289,20 @@
     text-decoration: underline;
     cursor: pointer;
   }
-  .link.danger { color: #a40000; }
+  .link.danger { color: var(--danger); }
   .edit { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
   .send { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1.5px solid var(--line); }
   .send label { font-weight: 700; }
   textarea {
     padding: 10px 12px;
     border: 1.5px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     font: inherit;
     resize: vertical;
   }
-  textarea:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
-  textarea[aria-invalid='true'] { border-color: #a40000; }
-  .hint { margin: 0; font-size: 13px; color: #555; }
+  textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  textarea[aria-invalid='true'] { border-color: var(--danger); }
+  .hint { margin: 0; font-size: 13px; color: var(--muted); }
 
   .sr-only {
     position: absolute;

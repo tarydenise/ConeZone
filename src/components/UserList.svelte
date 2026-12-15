@@ -260,7 +260,7 @@
     min-height: 40px;
     padding: 0 10px;
     border: 1.5px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     font: inherit;
     font-size: 14px;
     font-weight: 400;
@@ -269,7 +269,7 @@
   .table-wrap {
     background: #fff;
     border: 1.5px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
   }
   table {
     width: 100%;
@@ -280,18 +280,18 @@
   td {
     padding: 12px;
     text-align: left;
-    border-bottom: 1px solid #e3e3e0;
+    border-bottom: 1px solid var(--line-soft);
     vertical-align: top;
   }
   th {
-    background: #f7f7f5;
+    background: var(--bg);
     font-size: 12px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
   small {
     display: block;
-    color: #666;
+    color: var(--muted);
   }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   td .error {
@@ -324,7 +324,7 @@
       font-size: 12px;
       font-weight: 700;
       text-transform: uppercase;
-      color: #666;
+      color: var(--muted);
     }
   }
 </style>

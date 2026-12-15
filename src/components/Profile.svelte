@@ -330,14 +330,14 @@
   h2 { margin-bottom: 16px; font-size: 1.2rem; }
   form { display: flex; flex-direction: column; gap: 16px; }
   label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; }
-  input, textarea { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 6px; font: inherit; font-size: 14px; font-weight: 400; }
+  input, textarea { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); font: inherit; font-size: 14px; font-weight: 400; }
   textarea { resize: vertical; }
-  input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #a40000; }
-  input[readonly] { background: #f2f2ef; }
+  input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--danger); }
+  input[readonly] { background: var(--bg); }
   .password-field { display: flex; gap: 8px; }
   .password-field input { flex: 1; min-width: 0; }
-  .toggle { min-width: 60px; border: 1.5px solid var(--line); border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
-  .hint { align-self: flex-end; color: #555; font-size: 12px; font-weight: 400; }
-  .message { margin: 0; color: #175c2c; }
-  .error { color: #a40000; font-size: 13px; font-weight: 400; }
+  .toggle { min-width: 60px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: #fff; font: inherit; cursor: pointer; }
+  .hint { align-self: flex-end; color: var(--muted); font-size: 12px; font-weight: 400; }
+  .message { margin: 0; color: var(--success); }
+  .error { color: var(--danger); font-size: 13px; font-weight: 400; }
 </style>

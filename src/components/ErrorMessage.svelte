@@ -24,6 +24,6 @@
   }
   p {
     margin: 0;
-    color: #a40000;
+    color: var(--danger);
   }
 </style>
