@@ -9,6 +9,9 @@
   const items = $derived(profile ? navFor(profile.role) : []);
   const home = $derived(profile ? homeFor(profile.role) : '/');
   const isWorker = $derived(profile?.role === 'field_worker' || profile?.role === 'supervisor');
+  const initials = $derived(
+    (profile?.name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')
+  );
 
   onMount(async () => {
     const result = await requireUser(); // sends logged-out visitors to Login
@@ -24,7 +27,14 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') menuOpen = false; }} />
 
 <header>
-  <a class="brand" href={home}>ConeZone</a>
+  <a class="brand" href={home}>
+    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <path d="M13 3h6l7 23H6z" fill="#f2600c" />
+      <path d="M11.2 9h9.6l1.5 5H9.7zM8.8 17h14.4l1.5 5H7.3z" fill="#fff" />
+      <rect x="3" y="26" width="26" height="3" rx="1.5" fill="currentColor" />
+    </svg>
+    ConeZone
+  </a>
 
   {#if profile}
     <nav class="topnav" aria-label="Main">
@@ -34,7 +44,10 @@
     </nav>
 
     <div class="spacer"></div>
-    <div class="who">{profile.name}<small>{ROLE_LABELS[profile.role]}</small></div>
+    <div class="who">
+      <span class="avatar" aria-hidden="true">{initials}</span>
+      <span class="who-text">{profile.name}<small>{ROLE_LABELS[profile.role]}</small></span>
+    </div>
 
     {#if !isWorker}
       <button class="menu-btn" aria-expanded={menuOpen} aria-controls="drawer"
@@ -63,28 +76,57 @@
 {/if}
 
 <style>
-  header { display: flex; align-items: center; gap: 12px; padding: 0 12px; min-height: 56px; background: var(--ink); color: #fff; }
-  header button { min-height: 44px; min-width: 44px; padding: 0 12px; border: 1.5px solid #fff; border-radius: 6px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
-  .brand { display: inline-flex; align-items: center; min-height: 44px; color: #fff; font-weight: 800; text-decoration: none; }
+  header {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; gap: 12px; padding: 0 16px; min-height: 60px;
+    background: var(--ink); color: #fff; border-bottom: 3px solid var(--brand);
+  }
+  header button {
+    min-height: 40px; min-width: 44px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: var(--radius-sm); background: transparent; color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  header button:hover { background: rgba(255, 255, 255, 0.1); }
+  .brand {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
+    color: #fff; font-size: 18px; font-weight: 800; letter-spacing: -0.01em; text-decoration: none;
+  }
+  .brand:hover { color: #fff; }
   .spacer { flex: 1; }
-  .who { font-size: 13px; line-height: 1.2; text-align: right; }
-  .who small { display: block; opacity: 0.8; }
+  .who { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 1.2; text-align: right; }
+  .who small { display: block; opacity: 0.7; }
+  .avatar {
+    display: none; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+    background: var(--brand); color: #fff; font-size: 13px; font-weight: 800;
+  }
 
-  .topnav { display: none; gap: 4px; }
-  .topnav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; color: #fff; text-decoration: none; border-radius: 6px; }
-  .topnav a[aria-current='page'] { background: #fff; color: var(--ink); font-weight: 700; }
+  .topnav { display: none; gap: 4px; margin-left: 12px; }
+  .topnav a {
+    display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px;
+    color: rgba(255, 255, 255, 0.82); text-decoration: none; border-radius: var(--radius-sm); font-weight: 600;
+  }
+  .topnav a:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+  .topnav a[aria-current='page'] { background: rgba(255, 255, 255, 0.14); color: #fff; box-shadow: inset 0 -2px 0 var(--brand); }
 
-  .drawer { display: flex; flex-direction: column; background: #fff; border-bottom: 1.5px solid var(--line); }
-  .drawer a { display: flex; align-items: center; min-height: 48px; padding: 0 16px; color: var(--ink); text-decoration: none; border-top: 1px solid #e3e3e0; }
-  .drawer a[aria-current='page'] { font-weight: 800; }
+  .drawer { position: sticky; top: 63px; z-index: 19; display: flex; flex-direction: column; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: var(--shadow); }
+  .drawer a { display: flex; align-items: center; min-height: 48px; padding: 0 16px; color: var(--ink); text-decoration: none; border-top: 1px solid var(--line-soft); font-weight: 600; }
+  .drawer a[aria-current='page'] { color: var(--brand-strong); box-shadow: inset 4px 0 0 var(--brand); }
 
-  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #fff; border-top: 1.5px solid var(--line); z-index: 10; }
-  .tabbar a { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 56px; color: var(--ink); text-decoration: none; font-size: 13px; }
-  .tabbar a[aria-current='page'] { font-weight: 800; border-top: 3px solid var(--ink); }
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex;
+    background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -2px 10px rgba(16, 24, 40, 0.06);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tabbar a {
+    flex: 1; display: flex; align-items: center; justify-content: center; min-height: 58px;
+    color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600; border-top: 3px solid transparent;
+  }
+  .tabbar a[aria-current='page'] { color: var(--brand-strong); font-weight: 800; border-top-color: var(--brand); }
 
   @media (min-width: 768px) {
+    header { padding: 0 24px; }
     .topnav { display: flex; }
     .menu-btn, .drawer, .tabbar { display: none; }
     .who { font-size: 14px; }
+    .avatar { display: grid; }
   }
 </style>

@@ -112,15 +112,15 @@
   dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
   h2 { margin: 0 0 8px; }
   .search { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; margin-bottom: 12px; }
-  .search input { min-height: 44px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 6px; font: inherit; font-weight: 400; }
-  .list { max-height: 280px; overflow-y: auto; border: 1.5px solid var(--line); border-radius: 6px; }
+  .search input { min-height: 44px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); font: inherit; font-weight: 400; }
+  .list { max-height: 280px; overflow-y: auto; border: 1.5px solid var(--line); border-radius: var(--radius-sm); }
   .list:empty { display: none; }
-  .pick { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border-bottom: 1px solid #e3e3e0; }
+  .pick { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border-bottom: 1px solid var(--line-soft); }
   .pick[hidden] { display: none; }
   .pick input { width: 22px; height: 22px; }
-  small { color: #666; margin-left: 4px; }
+  small { color: var(--muted); margin-left: 4px; }
   .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
-  .supervisor { margin: 16px 0 0; padding: 0 12px 4px; border: 1.5px solid var(--line); border-radius: 6px; }
+  .supervisor { margin: 16px 0 0; padding: 0 12px 4px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); }
   .supervisor legend { padding: 0 4px; font-size: 13px; font-weight: 700; }
   .supervisor .pick:last-child { border-bottom: 0; }
 </style>

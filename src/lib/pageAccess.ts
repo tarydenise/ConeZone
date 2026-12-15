@@ -15,6 +15,8 @@ export const PAGE_ACCESS: Record<string, PageRule> = {
   '/': 'signed_in', // sends each role to their home page
   '/login': 'public',
   '/signup': 'public',
+  '/forgot-password': 'public',
+  '/reset-password': 'public', // only a reset email's link opens its form
   '/404': 'public',
   '/my-jobs': 'job.view_own',
   '/jobs': 'job.view_any',

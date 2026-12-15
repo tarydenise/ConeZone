@@ -81,6 +81,7 @@ Permissions are enforced in the interface and on the server.
 1. In Supabase, go to Authentication > Sign In / Providers > Email. Turn off **Confirm email** and set the minimum password length to 8.
 2. Open the SQL Editor and run `supabase/schema.sql`.
 3. Create the test users in Authentication > Users > Add user (password `Password123!`, Auto Confirm on), then run `supabase/seed.sql`.
+4. For password reset emails, go to Authentication > URL Configuration. Set **Site URL** to the deployed site, and add `http://localhost:4321/reset-password` and `https://<your-site>/reset-password` to **Redirect URLs**. Without this the email's link goes to the wrong page.
 
 **Database set up before a feature was added?** Run only that feature's section of `supabase/schema.sql` (each starts with a heading such as "F9 and F11: Messages" or "F10: Check-in and check-out" and runs to the next one), then regenerate the database types (below). The sample announcements are the last statement in `supabase/seed.sql`.
 
@@ -125,6 +126,8 @@ Full reference, with examples and every error case: [docs/api.md](docs/api.md).
 | Path                    | Shows                                                                   | Who                                             |
 | ----------------------- | ----------------------------------------------------------------------- | ----------------------------------------------- |
 | `/login`, `/signup` | Log in, create account                                                  | Anyone                                          |
+| `/forgot-password`    | Ask for a password reset email                                          | Anyone                                          |
+| `/reset-password`     | Choose a new password (opens only from the reset email's link)          | Anyone with the link                            |
 | `/`                   | Sends you to your home page                                             | Logged in                                       |
 | `/jobs`               | All jobs with staffed counts                                            | Dispatcher, Admin                               |
 | `/jobs/new`           | New job form                                                            | Dispatcher, Admin                               |
@@ -188,7 +191,9 @@ A job you aren't allowed to see returns no row, so it looks exactly like a job t
 - Search and filters are built on the job board.
 - A worker who forgets to check out stays checked in; nobody can correct check-in times from the app.
 - Messages, announcements, and check-ins appear when a page loads; there are no live updates.
-- There is no password reset, and email confirmation is turned off for the prototype.
+- Email confirmation is turned off for the prototype.
+- Password reset emails come from Supabase's built-in email service, which sends only a few an hour and may land in spam. Real use needs a custom SMTP provider (Authentication > Emails).
+- The test users' `.test` email addresses can't receive email, so try password reset with an account that has a real address.
 - The job list loads every job at once (no pagination).
 - The phone menu for Dispatchers and Admins does not trap keyboard focus.
 - The edit time (`updated_at`) is set by the browser, not the database.

@@ -7,9 +7,13 @@
     let password = $state("");
     let error = $state("");
     let submitting = $state(false);
+    let notice = $state("");
 
     // Already logged in? Go home.
     onMount(async () => {
+        if (new URLSearchParams(location.search).get("reset") === "done") {
+            notice = "Your password was changed. Log in with your new password.";
+        }
         const { data } = await supabase.auth.getSession();
         if (data.session) location.replace("/");
     });
@@ -17,6 +21,7 @@
     async function handleSubmit(event: SubmitEvent) {
         event.preventDefault();
         error = "";
+        notice = "";
         const cleanEmail = normalizeEmail(email);
         if (!cleanEmail || !password) {
             error = "Enter your email and password.";
@@ -65,6 +70,7 @@
     <p>Log in to see your jobs</p>
 
     <form onsubmit={handleSubmit} novalidate>
+        {#if notice}<p class="notice" role="status">{notice}</p>{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
 
         <label
@@ -86,6 +92,7 @@
                 bind:value={password}
             />
         </label>
+        <a class="forgot" href="/forgot-password">Forgot password?</a>
 
         <button class="btn" disabled={submitting}
             >{submitting ? "Logging in..." : "Log in"}</button
@@ -100,5 +107,12 @@
         display: flex;
         flex-direction: column;
         gap: 16px;
+    }
+
+    .forgot {
+        align-self: flex-end;
+        margin-top: -8px;
+        font-size: 13px;
+        font-weight: 600;
     }
 </style>
