@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { daysFromNow, mockSupabase, type MockData, type MockUser } from './support/mockSupabase';
+import { waitForPageReady } from './support/ready';
 
 // The critical login flows, with Supabase mocked (see support/mockSupabase.ts).
 
@@ -62,6 +63,7 @@ const data: MockData = {
 };
 
 async function logIn(page: Page, user: Pick<MockUser, 'email' | 'password'>): Promise<void> {
+  await waitForPageReady(page);
   await page.getByLabel('Email').fill(user.email);
   await page.getByLabel('Password').fill(user.password);
   await page.getByRole('button', { name: 'Log in' }).click();

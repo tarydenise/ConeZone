@@ -24,7 +24,7 @@ env:
 
 jobs:
   checks:
-    name: Type check, unit tests, build
+    name: Type check, lint, unit tests, build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -46,6 +46,9 @@ jobs:
 
       - name: Build
         run: npm run build
+      
+      - name: Lint (no 'any')
+        run: npm run lint
 
   e2e:
     name: End-to-end tests (Playwright)

@@ -1,0 +1,8 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+import UserList from '../components/UserList.svelte';
+---
+
+<AppLayout title="Users | ConeZone">
+  <UserList client:load />
+</AppLayout>
