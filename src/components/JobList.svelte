@@ -24,7 +24,7 @@
   type JobListItem = Pick<
     JobRecord,
     'id' | 'title' | 'client_name' | 'address' | 'date' | 'start_time' | 'end_time' | 'workers_needed' | 'status'
-  > & { assignments: { count: number }[] };
+  > & { assignments: { id: number }[] };
 
   type PageState = 'loading' | 'denied' | 'error' | 'invalid' | 'loaded';
 
@@ -84,7 +84,7 @@
       let query = supabase
         .from('jobs')
         .select(
-          'id, title, client_name, address, date, start_time, end_time, workers_needed, status, assignments(count)',
+          'id, title, client_name, address, date, start_time, end_time, workers_needed, status, assignments(id)',
           { count: 'exact' },
         )
         .order('date', { ascending: true })
@@ -199,11 +199,7 @@
   }
 
   function getStaffedCount(job: JobListItem): number {
-    const count = job.assignments?.[0]?.count;
-    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
-      throw new Error(`Could not calculate staffing for job ${job.id}.`);
-    }
-    return count;
+    return job.assignments.length;
   }
 </script>
 

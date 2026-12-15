@@ -530,7 +530,6 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
       const date = equalsFilter(url, 'date');
       const status = equalsFilter(url, 'status');
       const terms = searchTerms(url);
-      const range = url.searchParams.get('range');
       rows = jobs
         .filter((job) => (id === null || job.id === Number(id)) && canSeeJob(me, job.id))
         .filter((job) => date === null || job.date === date)
@@ -540,12 +539,34 @@ export async function mockSupabase(page: Page, data: MockData): Promise<void> {
         .sort((a, b) => `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`))
         .map((job) => ({
           ...job,
-          assignments: [{ count: assignments.filter((a) => a.job_id === job.id).length }]
+          assignments: assignments
+            .filter((assignment) => assignment.job_id === job.id)
+            .map((assignment) => ({ id: assignment.id ?? 0 }))
         }));
-      if (range?.startsWith('range=')) {
-        const [from, to] = range.slice(6).split('-').map(Number);
-        rows = rows.slice(from, to + 1);
+      const total = rows.length;
+      const range = request.headers().range?.match(/^(\d+)-(\d+)$/);
+      const offset = Number(url.searchParams.get('offset') ?? range?.[1] ?? 0);
+      const limitValue = url.searchParams.get('limit');
+      const limit = limitValue === null
+        ? (range ? Number(range[2]) - offset + 1 : total)
+        : Number(limitValue);
+      if (request.method() !== 'HEAD') {
+        rows = rows.slice(offset, offset + limit);
       }
+      const contentRange = request.method() === 'HEAD'
+        ? `0-${Math.max(total - 1, 0)}/${total}`
+        : rows.length
+          ? `${offset}-${offset + rows.length - 1}/${total}`
+          : `*/${total}`;
+      await route.fulfill({
+        status: 200,
+        headers: {
+          'content-range': contentRange,
+          'access-control-expose-headers': 'content-range'
+        },
+        body: request.method() === 'HEAD' ? '' : JSON.stringify(rows)
+      });
+      return;
     } else if (table === 'assignments') {
       const userId = equalsFilter(url, 'user_id');
       const jobId = equalsFilter(url, 'job_id');
